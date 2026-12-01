@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { resolveSafeSide } from './safeArea.js'
 import { attachViewport, detachViewport } from './viewport/engine.js'
+import { enterSendsFor } from './viewport/inputMode.js'
 
 /**
  * 按移动端布局的三种情况，逗号＝或：
@@ -48,10 +49,9 @@ export const useTouchFirst = () => {
 /**
  * 回车是否代表发送。
  *
- * 手指输入的设备没有 Shift 键，回车只能是换行；笔记本接鼠标时主指针是细的，保留回车发送。
- * 主判据仍是宽度与高度断点（与全仓 `@media` 是同一组数字），触屏判据只用来覆盖大屏触屏设备。
+ * 规则本体在 `viewport/inputMode.ts`（纯函数，属性测试直接测它）；这里只负责把两个信号喂进去。
  */
-export const useEnterSends = () => !useIsMobile() && !useTouchFirst()
+export const useEnterSends = () => enterSendsFor(useIsMobile(), useTouchFirst())
 
 /**
  * 把根容器交给视口引擎。

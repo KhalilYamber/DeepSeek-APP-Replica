@@ -64,14 +64,33 @@ const setStyle = (name: string, value: string) => {
  * - 内联 `height`：唯一真正决定高度的东西，硬兜底（「高度依赖 dvh 塌成 0」那条路）。
  * - `--app-viewport-height`：输入框的 `max-height` 在用它。
  * - `--kb-inset`：lift 模式下抬起输入区用。
+ *
+ * 读数坏掉时（`innerHeight` 为 0 / NaN）**必须清掉内联值**，不能写 `0px`：
+ * 写 0 等于把整帧压没，整屏空白；清掉之后至少还能退回 CSS 的兜底高度。
  */
 const writeFrame = (height: number, top: number, lift: number) => {
-  setStyle('height', `${Math.round(height)}px`)
-  setStyle('--app-viewport-height', `${Math.round(height)}px`)
+  if (!Number.isFinite(height) || height <= 0) {
+    setStyle('height', '')
+    setStyle('--app-viewport-height', '')
+  } else {
+    setStyle('height', `${Math.round(height)}px`)
+    setStyle('--app-viewport-height', `${Math.round(height)}px`)
+  }
   setStyle('--kb-inset', lift > 0 ? `${Math.round(lift)}px` : '0px')
   if (frame) {
-    frame.style.top = `${Math.round(top)}px`
+    frame.style.top = Number.isFinite(top) ? `${Math.round(top)}px` : '0px'
   }
+}
+
+/**
+ * 标记要摆在「按上报偏移应当出现的位置」——注意是**视觉视口**的左上角。
+ *
+ * 帧自己可能已经被钉在 `top = offsetTop` 上，这时标记在帧内的偏移应当是 0，
+ * 否则它会落到两倍偏移的位置，命中测试必然失败，整台设备被误判成「偏移不可信」。
+ */
+const markerTopInside = (offsetTop: number): number => {
+  const frameTop = frame ? Number.parseFloat(frame.style.top) || 0 : 0
+  return Math.max(0, Math.round(offsetTop - frameTop))
 }
 
 /**
@@ -88,7 +107,8 @@ const probeMarkerHit = (offsetTop: number): boolean | null => {
   }
   const marker = document.createElement('div')
   marker.setAttribute('data-viewport-marker', '')
-  marker.style.cssText = `position:absolute;left:0;top:${Math.round(offsetTop)}px;width:2px;height:2px;z-index:2147483647;pointer-events:auto;background:transparent`
+  const top = markerTopInside(offsetTop)
+  marker.style.cssText = `position:absolute;left:0;top:${top}px;width:2px;height:2px;z-index:2147483647;pointer-events:auto;background:transparent`
   frame.appendChild(marker)
   const hit = document.elementFromPoint(1, 1)
   marker.remove()

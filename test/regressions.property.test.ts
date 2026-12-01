@@ -1,0 +1,224 @@
+/**
+ * 属性测试：把这轮修过的每个 bug 都变成一条「对任意输入都成立」的约束。
+ *
+ * 为什么不写成一条条具体用例：具体用例只能守住「我想到的那几种输入」；属性测试用
+ * 有界随机输入去撞不变量，撞到就说明有一条规则被破坏了。种子写死，复现靠同一串数字。
+ *
+ * 仓库约束（AGENTS.md）：测试直接 import `.ts` 源码，被 import 的模块不能有运行时 import。
+ * 所以这里只测纯函数与静态产物；纯 DOM 行为（焦点、键盘事件）仍由 `_probe/` 里的探针守。
+ */
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+
+import {
+  decideCalibration,
+  isKeyboardUp,
+  keyboardInset,
+  resolveViewport,
+} from '../src/app/viewport/geom.ts'
+import { enterSendsFor } from '../src/app/viewport/inputMode.ts'
+import { createCompositionTracker, isImeSettling } from '../src/utils/imeEnter.ts'
+
+/** 固定种子的伪随机：同一条属性每次都撞同一批输入，失败可复现 */
+const makeRandom = (seed: number) => () => {
+  seed |= 0
+  seed = (seed + 0x6d2b79f5) | 0
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+const rng = makeRandom(20261201)
+const int = (min: number, max: number) => min + Math.floor(rng() * (max - min + 1))
+const pick = <T>(items: readonly T[]) => items[int(0, items.length - 1)]
+const maybeNa = (value: number) => (rng() < 0.12 ? NaN : value)
+
+const CASES = 300
+
+test('属性：视口判定永远给出有限数、且模式只在四选一里', () => {
+  for (let i = 0; i < CASES; i++) {
+    const reading = {
+      innerHeight: maybeNa(int(-50, 2000)),
+      visualHeight: maybeNa(int(-50, 2000)),
+      offsetTop: maybeNa(int(-500, 500)),
+      scale: pick([1, 1, 1, 1.5, 0.8, NaN]),
+      screenHeight: maybeNa(int(0, 3000)),
+    }
+    const decision = resolveViewport(reading, pick(['trusted', 'untrusted', 'unknown'] as const))
+    assert.ok(['keep', 'idle', 'shrink', 'lift'].includes(decision.mode), `模式越界: ${decision.mode}`)
+    for (const value of [decision.height, decision.top, decision.lift]) {
+      if (value !== undefined) {
+        assert.ok(Number.isFinite(value), `出现非有限数: ${value}`)
+        assert.equal(Number.isInteger(value), true, `出现小数: ${value}`)
+      }
+    }
+  }
+})
+
+test('属性：缩放到 1 倍以外时一律 keep，一个值都不给', () => {
+  for (let i = 0; i < CASES; i++) {
+    const scale = pick([0.5, 0.9, 1.01, 1.5, 2, 3])
+    const decision = resolveViewport({
+      innerHeight: int(200, 1200),
+      visualHeight: int(100, 900),
+      offsetTop: int(0, 200),
+      scale,
+    })
+    assert.deepEqual(decision, { mode: 'keep' }, `scale=${scale}`)
+  }
+})
+
+test('属性：shrink 的高度等于视觉视口，top 夹在 [0, 布局视口−高度]', () => {
+  for (let i = 0; i < CASES; i++) {
+    const innerHeight = int(400, 1200)
+    const visualHeight = int(Math.ceil(innerHeight * 0.25), Math.floor(innerHeight * 0.75))
+    const offsetTop = int(-100, 400)
+    const decision = resolveViewport({ innerHeight, visualHeight, offsetTop }, 'trusted')
+    assert.equal(decision.mode, 'shrink', `${innerHeight}/${visualHeight}/${offsetTop}`)
+    assert.equal(decision.height, Math.round(visualHeight))
+    assert.ok(decision.top !== undefined)
+    assert.ok(decision.top >= 0)
+    assert.ok(decision.top <= Math.round(innerHeight) - Math.round(visualHeight))
+  }
+})
+
+test('属性：lift 的高度等于布局视口、top 为 0、抬起量等于键盘占位', () => {
+  for (let i = 0; i < CASES; i++) {
+    // 区间要保证存在：0.76·inner < inner − 120 只在 inner > 500 时成立
+    const innerHeight = int(520, 1200)
+    const visualHeight = int(Math.ceil(innerHeight * 0.76), innerHeight - 120)
+    const decision = resolveViewport({ innerHeight, visualHeight, offsetTop: 0 })
+    assert.equal(decision.mode, 'lift', `${innerHeight}/${visualHeight}`)
+    assert.equal(decision.height, Math.round(innerHeight))
+    assert.equal(decision.top, 0)
+    assert.equal(decision.lift, keyboardInset({ innerHeight, visualHeight, offsetTop: 0 }))
+    assert.ok((decision.lift ?? 0) >= 120)
+  }
+})
+
+test('属性：idle 只带模式，不带任何数值', () => {
+  for (let i = 0; i < CASES; i++) {
+    const decision = resolveViewport({
+      innerHeight: int(1, 2000),
+      visualHeight: pick([undefined, 0, -1, NaN, int(1, 2000)]),
+    })
+    if (decision.mode !== 'idle') {
+      continue
+    }
+    assert.deepEqual(decision, { mode: 'idle' })
+  }
+})
+
+test('属性：键盘占位非负、取整，且对两个读数单调', () => {
+  for (let i = 0; i < CASES; i++) {
+    const innerHeight = int(200, 2000)
+    const visualHeight = int(0, 2000)
+    const offsetTop = int(-300, 300)
+    const inset = keyboardInset({ innerHeight, visualHeight, offsetTop })
+
+    assert.ok(inset >= 0 && Number.isInteger(inset), `占位非法: ${inset}`)
+    // 视觉视口越高，占位越小或不变
+    assert.ok(keyboardInset({ innerHeight, visualHeight: visualHeight + 1, offsetTop }) <= inset)
+    // 平移量越大，占位越小或不变
+    assert.ok(keyboardInset({ innerHeight, visualHeight, offsetTop: offsetTop + 1 }) <= inset)
+  }
+})
+
+test('属性：标定不会在「键盘没弹」时给出可信或不可信', () => {
+  for (let i = 0; i < CASES; i++) {
+    const result = decideCalibration({
+      keyboardUp: false,
+      reportedOffsetTop: int(-10, 500),
+      markerHit: rng() < 0.5,
+    })
+    assert.equal(result, 'unknown')
+  }
+})
+
+test('属性：偏移可信与否只由「有没有命中」决定（键盘弹着时）', () => {
+  for (let i = 0; i < CASES; i++) {
+    const reportedOffsetTop = int(3, 400)
+    const markerHit = rng() < 0.5
+    const result = decideCalibration({ keyboardUp: true, reportedOffsetTop, markerHit })
+    assert.equal(result, markerHit ? 'trusted' : 'untrusted')
+  }
+})
+
+test('属性：isKeyboardUp 与键盘占位同一门槛', () => {
+  for (let i = 0; i < CASES; i++) {
+    const reading = { innerHeight: int(200, 1500), visualHeight: int(0, 1500) }
+    assert.equal(isKeyboardUp(reading), keyboardInset(reading) >= 120)
+  }
+})
+
+test('属性：组字期间任何按键都算输入法按键；结束并清过一轮后放行', () => {
+  for (let i = 0; i < CASES; i++) {
+    const keyCode = pick([13, 229, 32, 8, 0])
+    const pending: Array<() => void> = []
+    const tracker = createCompositionTracker((task) => pending.push(task))
+
+    tracker.start()
+    assert.equal(
+      isImeSettling({ isComposing: rng() < 0.5, keyCode, composingRecently: tracker.isSettling() }),
+      true,
+      '组字中必须拦住'
+    )
+
+    tracker.end()
+    assert.equal(
+      isImeSettling({ isComposing: false, keyCode, composingRecently: tracker.isSettling() }),
+      true,
+      '刚结束的那一轮也要拦住'
+    )
+
+    for (const flush of pending) {
+      flush()
+    }
+    const settled = isImeSettling({
+      isComposing: false,
+      keyCode,
+      composingRecently: tracker.isSettling(),
+    })
+    // 229 是安卓输入法自己的代号，清完这一轮也仍然算输入法按键
+    assert.equal(settled, keyCode === 229, `keyCode=${keyCode}`)
+  }
+})
+
+test('属性：回车只可能在「发送」与「换行」里二选一，且手指输入永不发送', () => {
+  for (let i = 0; i < CASES; i++) {
+    const mobile = rng() < 0.5
+    const touchFirst = rng() < 0.5
+    const sends = enterSendsFor(mobile, touchFirst)
+    assert.equal(sends, !mobile && !touchFirst)
+    if (mobile || touchFirst) {
+      assert.equal(sends, false, '手指输入的设备不该把回车当发送')
+    }
+  }
+})
+
+// ── 以下是「静态产物」上的属性：这类 bug 没法用纯函数表达，就把产物本身钉住 ──
+
+const read = (relative: string) => readFileSync(new URL(relative, import.meta.url), 'utf8')
+
+test('属性：键盘让位声明一直在产物里（0.4.20 修的那条）', () => {
+  assert.match(read('../src/index.html'), /interactive-widget=resizes-content/)
+  assert.match(
+    read('../android/app/src/main/AndroidManifest.xml'),
+    /android:windowSoftInputMode="adjustResize"/
+  )
+})
+
+test('属性：键盘接管与 lift 模式的样式规则一直在（0.4.22 / 0.4.25 那两条）', () => {
+  const css = read('../src/app/App.module.css')
+  assert.match(css, /\.frame\[data-viewport-pinned\]/)
+  assert.match(css, /\[data-viewport-mode='lift'\]\s*\[data-composer\]/)
+  assert.match(css, /--kb-inset/)
+})
+
+test('属性：输入框与绘图层的样式约束还在（0.4.21 / 0.4.25 那两条）', () => {
+  const inputCss = read('../src/components/chatInput/ChatInput.module.css')
+  // 镜像层不能自己滚：否则高度会按「差一个滚动条」的宽度算偏
+  assert.match(inputCss, /\.mirror\s*\{[^}]*overflow:\s*hidden/s)
+  // 触屏不再自动聚焦：脚本聚焦在 iOS 上弹不出键盘，只会把输入框摆进「已聚焦」状态
+  assert.match(read('../src/components/chatInput/ChatInput.tsx'), /autoFocus=\{!isMobile && !touchFirst\}/)
+})
