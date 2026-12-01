@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { resolveSafeSide } from './safeArea.js'
-import { resolveFrameOverride } from './viewportClamp.js'
+import { attachViewport, detachViewport } from './viewport/engine.js'
 
 /**
  * 按移动端布局的三种情况，逗号＝或：
@@ -53,36 +53,12 @@ export const useTouchFirst = () => {
  */
 export const useEnterSends = () => !useIsMobile() && !useTouchFirst()
 
-/** 接管期间每秒复核一次：不少内核收键盘时既不发 resize 也不发 focusout */
-const VIEWPORT_WATCH_MS = 1000
-/** 键盘接管时打在这帧上的标记：CSS 靠它把定位改成贴着视觉视口，桌面布局也要 */
-const FRAME_CLAMPED_ATTR = 'data-frame-clamped'
-
 /**
- * 最近一次视口判定的读数与结论。只给 `#kbdiag` 那层浮层用——
- * iPad 上偶发的「输入框被顶上去」必须靠真机读数定位，猜不出来。
- */
-export type ClampSnapshot = {
-  reading: {
-    innerHeight: number
-    visualHeight: number | undefined
-    offsetTop: number | undefined
-    scale: number | undefined
-  }
-  decision: { mode: string; height?: number; top?: number }
-  at: number
-}
-
-let lastClamp: ClampSnapshot | null = null
-
-export const getLastClamp = () => lastClamp
-
-/**
- * 移动端页面跟随视觉视口，键盘弹出后顶栏和输入框仍留在可见区域。
+ * 把根容器交给视口引擎。
  *
- * 判定交给 `resolveFrameOverride`（纯函数），这里只负责接线与复核：
- * 事件来了算一次，另外每秒兜底算一次——**写进去的坏值必须有人能撤掉**，
- * 这是「收键盘后整屏空白」那条路的关键。
+ * 判定与写入都在 `viewport/engine.ts`（结果来自纯函数 `viewport/geom.ts`），这里只负责
+ * 「有这个元素就挂上、卸载时摘掉」。`enabled` 由调用方决定——触屏设备都该开，
+ * 因为 iPad 横屏走的是桌面布局，但键盘照样会把可见区域压矮。
  */
 export const useMobileViewport = (enabled: boolean) => {
   const frameRef = useRef<HTMLDivElement>(null)
@@ -92,95 +68,8 @@ export const useMobileViewport = (enabled: boolean) => {
     if (!enabled || !frame) {
       return
     }
-    const viewport = window.visualViewport
-    let animationFrame = 0
-    let watchTimer = 0
-
-    const read = () => ({
-      innerHeight: window.innerHeight,
-      visualHeight: viewport?.height,
-      offsetTop: viewport?.offsetTop,
-      scale: viewport?.scale,
-    })
-
-    // 只在值真的变了才写，避免每秒复核都触发一次样式重算
-    const setStyle = (name: string, value: string) => {
-      if (frame.style.getPropertyValue(name) === value) {
-        return
-      }
-      if (value) {
-        frame.style.setProperty(name, value)
-        return
-      }
-      frame.style.removeProperty(name)
-    }
-    /**
-     * 三个值一起写，理由是各有一个消费者：
-     * - 内联 `height`：优先级最高，也是唯一真正决定高度的东西。哪怕别处把它写成坏值，
-     *   每秒复核也会按实测覆盖回来（「height 依赖 dvh 导致塌成 0」那条路的兜底）。
-     * - `--app-viewport-height`：输入框的 max-height 在用它。
-     * - `--app-viewport-top`：CSS 里 fixed 元素的 top。
-     */
-    const write = (height: string, top: string) => {
-      setStyle('height', height)
-      setStyle('--app-viewport-height', height)
-      setStyle('--app-viewport-top', top)
-    }
-
-    const apply = () => {
-      const reading = read()
-      const decision = resolveFrameOverride(reading)
-      lastClamp = { reading, decision, at: Date.now() }
-      if (decision.mode === 'keep') {
-        return
-      }
-      if (decision.mode === 'css') {
-        // 没键盘：按布局视口取全高，同样用像素写——高度从此不依赖 dvh 这类新单位
-        frame.removeAttribute(FRAME_CLAMPED_ATTR)
-        const height = Math.round(window.innerHeight)
-        write(height > 0 ? `${height}px` : '', height > 0 ? '0px' : '')
-        return
-      }
-      // 键盘把可见区域压矮了：让 CSS 把这帧改成「贴着视觉视口」的定位。
-      // iPad 横屏走的是桌面布局，那条定位规则原先只在移动端 @media 里，这里靠属性补上。
-      frame.setAttribute(FRAME_CLAMPED_ATTR, '')
-      write(`${decision.height}px`, `${decision.top}px`)
-    }
-    const scheduleFrame = () => {
-      cancelAnimationFrame(animationFrame)
-      animationFrame = requestAnimationFrame(apply)
-    }
-    const schedule = () => {
-      // 先同步跟上键盘动画，下一帧再校准延迟更新的视口读数
-      apply()
-      scheduleFrame()
-    }
-    const onFocusChange = () => scheduleFrame()
-    const onVisibilityChange = () => apply()
-
-    schedule()
-    viewport?.addEventListener('resize', schedule)
-    viewport?.addEventListener('scroll', schedule)
-    window.addEventListener('resize', schedule)
-    window.addEventListener('orientationchange', schedule)
-    document.addEventListener('focusin', onFocusChange)
-    document.addEventListener('focusout', onFocusChange)
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    watchTimer = window.setInterval(apply, VIEWPORT_WATCH_MS)
-
-    return () => {
-      cancelAnimationFrame(animationFrame)
-      window.clearInterval(watchTimer)
-      viewport?.removeEventListener('resize', schedule)
-      viewport?.removeEventListener('scroll', schedule)
-      window.removeEventListener('resize', schedule)
-      window.removeEventListener('orientationchange', schedule)
-      document.removeEventListener('focusin', onFocusChange)
-      document.removeEventListener('focusout', onFocusChange)
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-      frame.removeAttribute(FRAME_CLAMPED_ATTR)
-      write('', '')
-    }
+    attachViewport(frame)
+    return () => detachViewport()
   }, [enabled])
 
   return frameRef

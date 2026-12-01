@@ -79,7 +79,9 @@ const frameState = () =>
   evaluate(`(function () {
     var f = document.querySelector('[class*="frame"]')
     return JSON.stringify({
-      attr: f.hasAttribute('data-frame-clamped'),
+      pinned: f.hasAttribute('data-viewport-pinned'),
+      mode: f.getAttribute('data-viewport-mode'),
+      lift: f.style.getPropertyValue('--kb-inset'),
       height: f.style.height,
       top: getComputedStyle(f).top,
       position: getComputedStyle(f).position,
@@ -112,7 +114,7 @@ console.log(`环境：桌面布局 ${env.desktop}，粗指针 ${env.coarse}，�
 check('这一档走桌面布局但判成触屏', env.desktop === true && env.coarse === true && env.hover === false)
 
 const idle = JSON.parse(await frameState())
-check('无键盘时不打接管标记', idle.attr === false, JSON.stringify(idle))
+check('无键盘时不打接管标记', idle.pinned === false, JSON.stringify(idle))
 check('无键盘时高度是布局视口', idle.height === '740px', idle.height)
 
 // 伪造键盘弹起：布局视口仍是 740，视觉视口缩到 415
@@ -127,7 +129,8 @@ await sleep(400)
 
 const clamped = JSON.parse(await frameState())
 console.log(`键盘弹起时：${JSON.stringify(clamped)}`)
-check('键盘弹起后这帧打了接管标记', clamped.attr === true)
+check('键盘弹起后这帧打了接管标记', clamped.pinned === true)
+check('模式判为 shrink', clamped.mode === 'shrink', String(clamped.mode))
 check('高度收缩到视觉视口高度', clamped.height === '415px', clamped.height)
 check('定位改成 fixed 并贴住视觉视口', clamped.position === 'fixed' && clamped.top === '0px')
 
@@ -140,8 +143,29 @@ await evaluate(`(function () {
 await sleep(400)
 
 const restored = JSON.parse(await frameState())
-check('收键盘后标记撤掉', restored.attr === false, JSON.stringify(restored))
+check('收键盘后标记撤掉', restored.pinned === false, JSON.stringify(restored))
+check('模式回到 idle', restored.mode === 'idle', String(restored.mode))
 check('高度回到布局视口高度', restored.height === '740px', restored.height)
+
+// lift 模式：占位够门槛（≥120），但视觉视口没缩到 75% —— 宿主比例读数不像键盘时走这条
+await evaluate(`(function () {
+  window.__vv = 600
+  window.visualViewport.dispatchEvent(new Event('resize'))
+  return true
+})()`)
+await sleep(500)
+const lifted = JSON.parse(await frameState())
+console.log(`占位的 lift 场景：${JSON.stringify(lifted)}`)
+check('占位够门槛但比例不像键盘时判为 lift', lifted.mode === 'lift', String(lifted.mode))
+check('lift 时帧保持布局视口高度', lifted.height === '740px', lifted.height)
+check('lift 时写入键盘占位', lifted.lift === '140px', String(lifted.lift))
+
+await evaluate(`(function () {
+  window.__vv = 740
+  window.visualViewport.dispatchEvent(new Event('resize'))
+  return true
+})()`)
+await sleep(400)
 
 // #kbdiag 浮层：只在地址带 hash 时出现，且要能读数
 await send('Page.navigate', { url: `http://127.0.0.1:${WEB}/#kbdiag` })
@@ -154,7 +178,7 @@ const overlayText = await evaluate(`(function () {
   return null
 })()`)
 check('#kbdiag 时浮层出现', typeof overlayText === 'string', String(overlayText).slice(0, 40))
-check('浮层里有视口读数', typeof overlayText === 'string' && overlayText.includes('inner=') && overlayText.includes('clamp='))
+check('浮层里有视口读数', typeof overlayText === 'string' && overlayText.includes('inner=') && overlayText.includes('mode='))
 
 const plainOverlay = await evaluate(`(function () {
   location.hash = ''

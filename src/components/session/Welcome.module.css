@@ -34,6 +34,17 @@ body[data-chat-bg] .greeting {
   text-shadow: 0 1px 3px var(--app-bg-dim-color);
 }
 
+/* 桌面端也渲染这行：它是 `#kbdiag` 浮层唯一「不刷新就能打开」的长按入口 */
+.caveat {
+  width: 100%;
+  padding: 6px 0;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  color: var(--dsw-alias-label-tertiary);
+  user-select: none;
+}
+
 @media (max-width: 439px) {
   .greeting {
     font-size: 20px;

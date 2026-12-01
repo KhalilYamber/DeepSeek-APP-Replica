@@ -2,6 +2,24 @@
 
 本项目的显著变更记在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.4.25] - 2026-12-01
+
+### 重构 — 视口跟随换成一个自带标定的子系统
+
+iPad 上「叫出键盘后输入框被顶上去、下面空一大块」这个问题，靠猜改过两轮都没解决。这一版不再猜：按公开的成熟做法重建，并把「宿主是否可靠」变成运行时可测的输入。
+
+- 新增 `src/app/viewport/`：`read.ts`（读原始读数）、`geom.ts`（纯判定与标定判决）、`engine.ts`（事件接线与样式写入）。原来的 `viewportClamp.ts` 并入 `geom.ts`，8 条旧单测迁入并扩写。
+- **键盘占位**改用 `innerHeight − visualViewport.height − offsetTop`，与 elizaOS 聊天浮层的实现同源（[源码](https://raw.githubusercontent.com/elizaOS/eliza/a4c978fb7467290d7887dc4ca184a7a6cdb6104a/packages/ui/src/components/shell/ContinuousChatOverlay.tsx)）。减去平移量是因为视觉视口可能被整体推走，推走的那一截不算键盘。
+- **两种布局模式**：`shrink`（帧钉到视觉视口）/ `lift`（帧保持全高，输入区按键盘占位抬起）。选哪种不写死，由真机标定决定。
+- **标定**：在帧顶摆一个 2×2 标记，用 `document.elementFromPoint(1, 1)` 验证「视觉视口左上角」是否落在宿主上报的位置。命中 → 偏移可信；命中的是本帧内部其它元素 → 偏移不可信，切 `lift`；命中的是本帧之外的东西（弹窗、遮罩、Toast）→ 这一格被挡住，判「测不了」，保持现状。最后这条很关键：设置弹窗和使用前须知都盖在左上角，误判一次就会把整台设备切到另一个模式。
+- 自诊浮层升级：新增 `mode` 与 `标定` 两个字段；新增**长按页脚「内容由 AI 生成，请仔细甄别」900ms** 的打开方式（微信里改地址等于重新打开，必须有一个不刷新的入口）。首页在桌面布局下也渲染这行，两处都能长按。
+
+### 说明
+
+- 验证：`_probe/keyboard-frame.mjs` **17/17**（含 lift 场景与浮层自动弹出）、`_probe/ime-enter.mjs` 13/13、`_probe/draft-persist.mjs` 4/4、`measure-layout --check` 10 档与基线一致、type / lint / test（229 条）/ build 全绿。
+- 标定机制是把两家实现拼出来的组合，不是现成代码，因此它本身也有单测（`test/viewport-calibration.test.ts`）。
+- **iPad 真机复验仍待作者做**：先确认版本 0.4.25，再开关键盘看输入区是否贴键盘上沿；若仍异常，长按页脚打开浮层，把 `mode` 与 `标定` 两行发回来。
+
 ## [0.4.24] - 2026-11-26
 
 ### 调整 — 视口浮层改成「出事时自己弹出来」

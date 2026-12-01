@@ -8,13 +8,18 @@
   background-color: var(--dsw-alias-bg-base);
 }
 
-/* 键盘弹起时 JS 会把可见高度写成内联值，并打上这个标记。
+/* 键盘弹起时引擎会把可见高度与顶部偏移写成内联值，并打上这个标记。
    桌面布局也要走同一条路：iPad 横屏就是桌面布局，缺了这条，输入框会被键盘盖住，
    系统再把整页平移上来，屏幕上露出大片空白、输入框跑到导航栏下面。 */
-.frame[data-frame-clamped] {
+.frame[data-viewport-pinned] {
   position: fixed;
-  top: var(--app-viewport-top, 0px);
   bottom: auto;
+}
+
+/* lift 模式：帧保持布局视口高度，改由输入区按键盘占位抬起来。
+   用于「宿主不上报平移」那种情况——偏移不可信，就不能靠移动整帧对齐。 */
+[data-viewport-mode='lift'] [data-composer] {
+  margin-bottom: var(--kb-inset, 0px);
 }
 
 .main {

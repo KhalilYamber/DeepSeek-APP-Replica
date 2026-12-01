@@ -1,0 +1,147 @@
+/**
+ * 视口判定的纯函数层：只吃读数，吐结论，不碰 DOM。
+ *
+ * 术语：
+ * - **布局视口**（`innerHeight`）：CSS 里 `100vh` 对应的那块。
+ * - **视觉视口**（`visualViewport`）：键盘弹起后真正能看见的那块；iOS 上只有它变小。
+ * - **键盘占位**（`keyboardInset`）：键盘从布局视口底部吃掉了多少。
+ *
+ * 公式来自 elizaOS 的聊天浮层实现（`ContinuousChatOverlay.tsx`）：
+ * `keyboardInset = max(0, innerHeight - visualViewport.height - offsetTop)`。
+ * 减去 `offsetTop` 是因为视觉视口可能被整体推下去，推下去的那一截不算键盘。
+ */
+
+import type { ViewportReading } from './read.js'
+
+export type { ViewportReading }
+
+/** 宿主是否如实上报 `offsetTop`，由 `calibrate.ts` 在真机上测出来 */
+export type Calibration = 'trusted' | 'untrusted' | 'unknown'
+
+export type ViewportMode =
+  /** 缩放进行中：保持现状 */
+  | 'keep'
+  /** 没有键盘：帧按布局视口取全高 */
+  | 'idle'
+  /** 帧贴着视觉视口（高度 = 视觉视口，顶部让出平移量） */
+  | 'shrink'
+  /** 帧按布局视口取全高，输入区按键盘占位抬起来（偏移不可信时的退路） */
+  | 'lift'
+
+export type ViewportDecision = {
+  mode: ViewportMode
+  /** 帧的目标高度（px），`keep` 时不写 */
+  height?: number
+  /** 帧的目标顶部偏移（px），`keep` 时不写 */
+  top?: number
+  /** 输入区要抬起来的高度（px），只有 lift 模式非 0 */
+  lift?: number
+}
+
+/** 键盘最小高度：低于这个数不当作键盘，避免被地址栏、工具栏的小幅变化带着跑 */
+export const KEYBOARD_MIN_INSET = 120
+/** 视觉视口低于布局视口的这个比例，才认为键盘真的弹出来了 */
+const KEYBOARD_TRIGGER_RATIO = 0.75
+/** 低于这个比例说明读数是坏的（旧内核会报 0 或极小值） */
+const MIN_HEIGHT_RATIO = 0.25
+
+const finite = (value: number | undefined): value is number =>
+  typeof value === 'number' && Number.isFinite(value)
+
+/** 键盘从布局视口底部吃掉了多少 px；读数不可信时返回 0 */
+export const keyboardInset = (reading: ViewportReading): number => {
+  const { innerHeight, visualHeight, offsetTop } = reading
+  if (!finite(innerHeight) || !finite(visualHeight)) {
+    return 0
+  }
+  const pan = finite(offsetTop) ? Math.max(0, offsetTop) : 0
+  return Math.max(0, Math.round(innerHeight - visualHeight - pan))
+}
+
+/**
+ * 这一帧该怎么摆。
+ *
+ * 判定顺序（每一步都对应一种真机行为）：
+ * 1. 缩放中 → 不动；
+ * 2. 读数坏了（0 / NaN / 小得不可能是键盘）→ 交回 CSS；
+ * 3. 没有键盘 → `idle`；
+ * 4. 有键盘且偏移可信 → `shrink`；
+ * 5. 有键盘但偏移不可信、或键盘把布局视口也一起压矮了 → `lift`。
+ */
+export const resolveViewport = (
+  reading: ViewportReading,
+  calibration: Calibration = 'unknown'
+): ViewportDecision => {
+  const { innerHeight, visualHeight, offsetTop, scale } = reading
+
+  if (finite(scale) && scale !== 1) {
+    return { mode: 'keep' }
+  }
+  if (!finite(innerHeight) || innerHeight <= 0) {
+    return { mode: 'idle' }
+  }
+  if (!finite(visualHeight) || visualHeight <= 0) {
+    return { mode: 'idle' }
+  }
+
+  const inset = keyboardInset(reading)
+  const shrunk = visualHeight <= innerHeight * KEYBOARD_TRIGGER_RATIO
+  const keyboardUp = inset >= KEYBOARD_MIN_INSET || shrunk
+
+  if (!keyboardUp) {
+    return { mode: 'idle' }
+  }
+
+  // 读数不可能成立：丢弃，别照着写
+  if (visualHeight < innerHeight * MIN_HEIGHT_RATIO) {
+    return { mode: 'idle' }
+  }
+
+  const pan = finite(offsetTop) ? Math.round(offsetTop) : 0
+  const height = Math.round(visualHeight)
+  const room = Math.round(innerHeight) - height
+  const clampedTop = Math.min(Math.max(pan, 0), room)
+
+  // 键盘弹着，但布局视口没被压矮、视觉视口也没怎么缩：多半是外壳没把键盘算进视口，
+  // 只能按键盘占位把输入区抬起来
+  if (!shrunk) {
+    return { mode: 'lift', height: Math.round(innerHeight), top: 0, lift: inset }
+  }
+
+  if (calibration === 'untrusted') {
+    return { mode: 'lift', height: Math.round(innerHeight), top: 0, lift: inset }
+  }
+
+  return { mode: 'shrink', height, top: clampedTop }
+}
+
+/** 从一份读数里判断键盘是否弹着（与 `resolveViewport` 同一门槛，避免两套判据打架） */
+export const isKeyboardUp = (reading: ViewportReading): boolean =>
+  keyboardInset(reading) >= KEYBOARD_MIN_INSET
+
+/**
+ * 宿主可信度标定：**这个宿主报的 `offsetTop` 可不可信？**
+ *
+ * 不可信时不能用「帧钉到视觉视口」（顶部会算错），要退到 lift 模式按键盘占位抬输入区。
+ * 判据来自一个 2×2 的标记：把它摆在「按上报偏移应当出现的位置」，再用
+ * `document.elementFromPoint(1, 1)` 点左上角那一格——命中说明偏移是真的。
+ *
+ * 判不出来一律 `unknown`，调用方保持现状，绝不据此乱切模式。
+ */
+export type CalibrationSample = {
+  keyboardUp: boolean
+  reportedOffsetTop: number
+  markerHit: boolean
+}
+
+export const decideCalibration = (sample: CalibrationSample): Calibration => {
+  if (!sample.keyboardUp) {
+    return 'unknown'
+  }
+  // 报的偏移本来就接近 0：标记就在原点，命中说明一致，但说明不了它会不会漏报平移。
+  // 只有「明显有键盘、报告说没平移、标记却没被命中」才是硬证据——那正是漏报平移的样子。
+  if (sample.reportedOffsetTop <= 2) {
+    return sample.markerHit ? 'unknown' : 'untrusted'
+  }
+  return sample.markerHit ? 'trusted' : 'untrusted'
+}

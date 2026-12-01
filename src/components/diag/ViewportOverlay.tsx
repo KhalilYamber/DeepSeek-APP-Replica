@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { getLastClamp } from '../../app/viewport.js'
+import { getViewportSnapshot } from '../../app/viewport/engine.js'
+import { useTranslate } from '../../i18n/index.js'
 
 /** 「键盘弹着，但焦点那个输入框没落在可见区域里」——就是作者说的「输入框被往上顶」那一刻 */
 const isInputOutOfView = () => {
@@ -11,7 +12,6 @@ const isInputOutOfView = () => {
   if (field.tagName !== 'TEXTAREA' && field.tagName !== 'INPUT') {
     return false
   }
-  // 键盘没弹就别报：那时输入框在页面底部是正常的
   if (window.innerHeight - vv.height <= 120) {
     return false
   }
@@ -29,25 +29,26 @@ const readLines = () => {
     field && (field.tagName === 'TEXTAREA' || field.tagName === 'INPUT')
       ? field.getBoundingClientRect()
       : null
-  const clamp = getLastClamp()
+  const snapshot = getViewportSnapshot()
   const style = frame ? getComputedStyle(frame) : null
+  const decision = snapshot?.decision
   return [
     `inner=${window.innerHeight} vv=${vv ? Math.round(vv.height) : '无'} offTop=${vv ? Math.round(vv.offsetTop) : '无'} scale=${vv ? vv.scale.toFixed(2) : '无'}`,
     `frame height=${frame ? frame.style.height || '（无内联）' : '未找到'} top=${style?.top ?? '?'} pos=${style?.position ?? '?'}`,
-    `clamp=${clamp ? `${clamp.decision.mode} ${clamp.decision.height ?? ''}${clamp.decision.top !== undefined ? '/' + clamp.decision.top : ''}` : '还没跑过'}`,
+    `mode=${decision?.mode ?? '还没跑过'}${decision?.lift ? ` lift=${decision.lift}` : ''} 标定=${snapshot?.calibration ?? 'unknown'}`,
     `focus=${field?.tagName ?? 'none'}${rect ? ` 输入框 top=${Math.round(rect.top)} bottom=${Math.round(rect.bottom)}` : ''}`,
   ]
 }
 
 /**
- * 视口自诊浮层。两个入口：
- * 1. 地址里带 `#kbdiag`（方便在电脑或链接里手动打开）；
- * 2. **自动**——检测到「键盘弹着、但焦点输入框不在可见区域内」时自己弹出来并冻结当时的读数。
- *
- * 为什么要有第二条：微信里改地址等于重新打开页面，一刷新现场就没了；这个毛病又是偶发的，
- * 只能让它在出事的那一刻自己把数字记下来。
+ * 视口自诊浮层。三个入口：
+ * 1. 地址里带 `#kbdiag`；
+ * 2. **自动**——检测到「键盘弹着、但焦点输入框不在可见区域内」时自己弹出并冻结读数；
+ * 3. **长按页脚那行「内容由 AI 生成」**（900ms）——微信里改地址等于重新打开页面，
+ *    必须有一个不刷新的入口，出事时才能把当场数字留下来。
  */
 export const ViewportOverlay = () => {
+  const t = useTranslate()
   const [open, setOpen] = useState(() => window.location.hash === '#kbdiag')
   const [lines, setLines] = useState<string[]>([])
   const [snapshots, setSnapshots] = useState<string[]>([])
@@ -60,10 +61,32 @@ export const ViewportOverlay = () => {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
+  // 长按页脚提示文字 900ms 打开：手机上没有别的免刷新入口
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null
+      if (!target || target.textContent !== t('contentCaveat')) {
+        return
+      }
+      const timer = window.setTimeout(() => {
+        setOpen(true)
+        setLines(readLines())
+      }, 900)
+      const cancel = () => {
+        window.clearTimeout(timer)
+        window.removeEventListener('pointerup', cancel)
+        window.removeEventListener('pointercancel', cancel)
+      }
+      window.addEventListener('pointerup', cancel)
+      window.addEventListener('pointercancel', cancel)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [t])
+
   useEffect(() => {
     const tick = () => {
       if (isInputOutOfView()) {
-        // 连中两次才算：键盘动画中间那一两帧也可能短暂越界
         strikes.current += 1
         if (strikes.current >= 2 && !frozen.current) {
           frozen.current = true
