@@ -1004,3 +1004,4 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
   **变异验证**：把 Tab 的拦截改回 `ignore` → 探针 **18/19、退出码 1**（报「Tab 不会把焦点跑出浮层 — BODY」）→ 改回即 19/19
 - **未验证**：真机仍未碰（与上一轮相同的三条：真机手势、系统相册、分享面板）
 - 下一步：真机复验那三条；本轮的 Tab 修复在桌面浏览器里也能直接验（看图 → Tab → 焦点应始终在关闭键上）
+- 2026-12-02 按用户要求打包了一个**未发版**的测试包（不改版本号、不打 tag、不发 Release）：`release/DS-Echo-0.4.28-20261202-debug.apk`（12,172,586 字节，SHA256 `709BF087B171188A67B38B94F6ECAD3D9411B0EA346DFA6E6855992282AC9FB2`，versionCode 428 / versionName 0.4.28）。与 12-01 那版**同版本号**，只能靠文件名日期区分。体积从 6.4MB 涨到 12.2MB：debug 不跑 R8，而 `@capacitor/camera` 连带 material/androidx 依赖，dex 由单包变多包（classes.dex 10.9MB + classes11.dex 3.2MB）。包内核对：`main.74233e6b.js` 与 `dist` 逐字节一致（sha256 `4099b79f…`）、`capacitor.plugins.json` 有 camera、合并后的 Manifest 里 `READ_MEDIA_IMAGES` / `ModuleDependencies` / `adjustResize` 都在
