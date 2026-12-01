@@ -2,8 +2,6 @@ import {
   decideCalibration,
   frameHeightStyle,
   isKeyboardUp,
-  KEYBOARD_MIN_INSET,
-  keyboardInset,
   markerOffsetInFrame,
   resolveViewport,
   shouldDropFocus,
@@ -33,7 +31,6 @@ const WATCH_MS = 500
 /** 键盘动画大约这么久，标定放在动画之后 */
 const CALIBRATE_DELAY_MS = 320
 
-const listeners = new Set<() => void>()
 let frame: HTMLElement | null = null
 let snapshot: ViewportSnapshot | null = null
 let calibration: Calibration = 'unknown'
@@ -41,12 +38,6 @@ let watchTimer = 0
 let rafId = 0
 let calibrateTimer = 0
 let detachEvents: (() => void) | null = null
-
-const notify = () => {
-  for (const listener of listeners) {
-    listener()
-  }
-}
 
 const setStyle = (name: string, value: string) => {
   if (!frame) {
@@ -174,7 +165,6 @@ export const apply = () => {
     active?.blur()
   }
 
-  notify()
 }
 
 const scheduleFrame = () => {
@@ -234,18 +224,3 @@ export const detachViewport = () => {
 }
 
 export const getViewportSnapshot = () => snapshot
-
-export const subscribeViewport = (listener: () => void) => {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
-/** 给自诊浮层用：当前键盘占位（px） */
-export const currentKeyboardInset = () => {
-  const reading = snapshot?.reading ?? readViewport()
-  return Math.max(0, keyboardInset(reading) || 0)
-}
-
-export { KEYBOARD_MIN_INSET }
