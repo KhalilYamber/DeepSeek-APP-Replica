@@ -521,6 +521,29 @@ export const IconPhotoErrorFill20 = () => (
   </svg>
 )
 
+/** 相册入口图标：方框 + 太阳 + 山形，描边跟随 currentColor */
+export const IconImageOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <rect
+      x="1.75"
+      y="2.75"
+      width="12.5"
+      height="10.5"
+      rx="2"
+      stroke="currentColor"
+      strokeWidth="1.5"
+    />
+    <circle cx="5.9" cy="6.2" r="1.15" fill="currentColor" />
+    <path
+      d="M2.6 12.4 6.5 8.6l2.7 2.6L10.9 9.6l2.6 2.6"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+    />
+  </svg>
+)
+
 /** 错误提示图标：圆环 + 感叹号，颜色跟随 currentColor */
 export const IconToastError16 = () => (
   <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">

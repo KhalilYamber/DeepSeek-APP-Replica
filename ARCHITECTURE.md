@@ -573,6 +573,30 @@ APK（使用者拿自己的 API Key 运行）
 
 **什么时候该推翻**：若真机显示两种模式都不对，说明问题不在「帧/输入区怎么摆」，而在宿主干脆不派发键盘相关的视口事件。那时应改成监听原生键盘事件（APK 走 `@capacitor/keyboard`），而不是继续在 CSS 层拧。
 
+## 决策 39：带 blob 的可视内容不进 WebView 导航，改在应用内画一层
+
+**问题**：APK 里点自己发出的图片，整个应用被换成一张原始尺寸的大图，返回后落在一个新对话里，正在流式输出的回复也断了。
+
+**根因是三件事叠在一起**：
+
+1. 消息里的图片是 `<a href={blobUrl} target="_blank">`；
+2. Capacitor 的 `Bridge.launchIntent` 对 `blob:` / `data:` 明确 `return false`，项目又没开多窗口 → **同窗口导航**；
+3. 导航把 SPA 卸载了，返回 = 重载，而 `store.ts` 的 `activeId` 初值是 `null` → 回到新会话。
+
+**做法**：可视内容一律在应用内画，不交给浏览器导航。
+
+- `src/components/messages/ImageViewer.tsx`：portal 到 `body` 的全屏黑底层，「图铺满 + `transform: translate() scale()`」两段式；手势走**原生** `addEventListener`，`touchstart/move/end` 与 `wheel` 全部 `{ passive: false }`。
+- 缩放与夹取的数学抽到 `src/utils/imageGesture.ts`（纯函数，属性测试守着），组件只做事件接线。
+- 文档类附件走另一条：网页版仍 `window.open`，原生壳用已有的 `saveBlobOnNative`（写缓存 + 系统分享）——WebView 里 `a[download]` 本来就不生效。
+
+**为什么不引第三方预览库**：核心就三件事（手势比例换算、边界夹取、portal 挂载），一个 `transform` 加六个事件监听即可。真引一个库，还要为「构建目标 chrome >= 70」再做一轮兼容审计，代价大于收益。
+
+**为什么不给 WebView 开 `zoomEnabled`**：那会连整个页面一起缩放，界面跟着糊；缩放只该作用在图片上。
+
+**代价**：应用里多了一层 `z-index: 1500` 的浮层，与返回键、Esc、设置弹窗的层级关系要显式维护（`useNativeShell` 的 `handleBack` 现在第一件事是关预览）。
+
+**什么时候该推翻**：若真机上出现「手势与滚动打架」（例如列表还在跟着滚），说明还有一层没被 `touch-action: none` 或 `preventDefault` 拦住，届时按实际事件链补，而不是继续加 CSS。
+
 ## 尚未决策（悬空）
 
 - **项目命名**：已在决策 36 结案。此处留索引，不再展开。

@@ -2,17 +2,14 @@ import clsx from 'clsx'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import {
   IconGlobeLanguageOutline14,
+  IconImageOutline16,
   IconPaperclipOutline16,
   IconSendOutline16,
   IconStopFill16,
   IconThinkOutline14,
 } from '../base/icons.js'
 import { setSearch, setThinking, useSettings } from '../../services/settings.js'
-import {
-  useEnterSends,
-  useIsMobile,
-  useTouchFirst,
-} from '../../app/viewport.js'
+import { useEnterSends, useIsMobile, useTouchFirst } from '../../app/viewport.js'
 import { useImeEnter } from '../base/useImeEnter.js'
 import { sendMessage, stopReply, useChatStore } from '../../services/chat/store.js'
 import {
@@ -30,9 +27,12 @@ import { logDiagnostic } from '../../services/diagnostics.js'
 import { IconButton } from '../base/IconButton.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
+import { Menu } from '../base/Menu.js'
+import { pickFromGallery } from '../../services/native/photoPicker.js'
+import { isNativeApp } from '../../services/native/platform.js'
 import { DragMask, useFileDrop } from './DragMask.js'
 import { showToast } from '../base/toastState.js'
-import { ACCEPT, useUploads } from '../../services/attachments.js'
+import { ACCEPT, MAX_COUNT, useUploads } from '../../services/attachments.js'
 import { DraftAttachments } from './DraftAttachments.js'
 import { useVoiceInput } from './useVoiceInput.js'
 import { VoiceButton } from './VoiceButton.js'
@@ -93,6 +93,21 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         showToast(error)
       }
     })
+  }
+  /** 相册取图：拿到 File 后与「选择文件」走同一条校验与上传链；失败要说出来 */
+  const openGallery = () => {
+    if (importingHistory || !ensureApiKey()) {
+      return
+    }
+    void pickFromGallery(MAX_COUNT - attachments.length)
+      .then(acceptFiles)
+      .catch((error: unknown) => {
+        logDiagnostic(
+          'upload',
+          `相册取图失败：${error instanceof Error ? error.message : String(error)}`
+        )
+        showToast({ key: 'photoPickFailed', type: 'error' })
+      })
   }
   const retryFile = useCallback(
     (id: string) => {
@@ -278,14 +293,45 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               }
             }}
           />
-          <IconButton
-            size="m"
-            tone="primary"
-            icon={<IconPaperclipOutline16 />}
-            tooltip={t('uploadFile')}
-            disabled={importingHistory}
-            onClick={() => ensureApiKey() && fileInputRef.current?.click()}
-          />
+          {isNativeApp() ? (
+            // 原生壳里两个入口：系统相册只把用户挑中的那几张交给应用，不需要整库访问权
+            <Menu
+              options={[
+                {
+                  key: 'gallery',
+                  label: t('pickFromGallery'),
+                  icon: <IconImageOutline16 />,
+                  onSelect: openGallery,
+                },
+                {
+                  key: 'file',
+                  label: t('pickFromFile'),
+                  icon: <IconPaperclipOutline16 />,
+                  onSelect: () => fileInputRef.current?.click(),
+                },
+              ]}
+            >
+              {({ toggle }) => (
+                <IconButton
+                  size="m"
+                  tone="primary"
+                  icon={<IconPaperclipOutline16 />}
+                  tooltip={t('uploadFile')}
+                  disabled={importingHistory}
+                  onClick={() => ensureApiKey() && toggle()}
+                />
+              )}
+            </Menu>
+          ) : (
+            <IconButton
+              size="m"
+              tone="primary"
+              icon={<IconPaperclipOutline16 />}
+              tooltip={t('uploadFile')}
+              disabled={importingHistory}
+              onClick={() => ensureApiKey() && fileInputRef.current?.click()}
+            />
+          )}
           <input
             ref={fileInputRef}
             type="file"

@@ -23,6 +23,7 @@ import { Welcome } from '../components/session/Welcome.js'
 import { ensureApiKey } from '../components/settings/settingsDialogState.js'
 import { SettingsDialog } from '../components/settings/SettingsDialog.js'
 import { ViewportOverlay } from '../components/diag/ViewportOverlay.js'
+import { ImageViewer } from '../components/messages/ImageViewer.js'
 import { DisclaimerDialog } from '../components/disclaimer/DisclaimerDialog.js'
 import { acknowledgeDisclaimer, isDisclaimerAcknowledged } from '../services/disclaimer.js'
 import { useChatBackground } from '../services/chatBackground.js'
@@ -180,6 +181,7 @@ export const App = () => {
       <SettingsDialog />
       {/* 地址里带 #kbdiag 才出现：真机上看视口读数用，平常不渲染任何东西 */}
       <ViewportOverlay />
+      <ImageViewer />
       {disclaimerOpen ? (
         <DisclaimerDialog
           onClose={() => {

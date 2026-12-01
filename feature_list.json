@@ -1,6 +1,6 @@
 {
   "project": "DeepSeek APP Replica（官方 chat-demo 前端 + Capacitor 8 安卓壳）",
-  "last_updated": "2026-11-26",
+  "last_updated": "2026-12-01",
   "rules": {
     "single_active_feature": true,
     "passing_requires_evidence": true,
@@ -15,8 +15,63 @@
     "inferred": "有充分依据（规范推演、等价环境实测、产物检查）但未在目标设备上确认。可以认为大概率是对的，不可以当成已验过。",
     "passing": "要求的验证已通过，证据已记录。只用于不涉及设备行为的条目（静态门、纯逻辑、产物检查）；涉及设备行为的一律用 verified 或 inferred 表示证据等级，不许标 passing。"
   },
-  "note": "清单 62 条（截至本轮输入法改动）。口径：涉及设备行为的一律标 verified 或 inferred，不许标 passing——标签只说明「在哪种环境验过」，不说明「大概没问题」。本轮新增 ime-001（回车语义按输入设备判定）与 ime-002（触屏不自动聚焦、iPad 唤回键盘）；两者的证据都停在网页层探针与代码推演，真机未验。",
+  "note": "清单 66 条（截至本轮看图与相册改动）。口径：涉及设备行为的一律标 verified 或 inferred，不许标 passing——标签只说明「在哪种环境验过」，不说明「大概没问题」。本轮新增 viewer-001（应用内看图）、share-001（文档走系统分享）、picker-001（相册选图）；三条都是 inferred：看图有 13/13 的无头探针与 4 条属性测试，但真机手势未验；分享与相册只有静态门与产物核对。",
   "features": [
+    {
+      "id": "viewer-001",
+      "priority": 1,
+      "area": "messages",
+      "title": "应用内看图：点图片不再导航，改全屏预览（网页版 + APK）",
+      "user_visible_behavior": "点消息里的图片，在原地弹出黑底全屏预览：整图铺满、双指缩放 1–4 倍、双击放大/还原、放大后单指拖动并在边界夹住、单指下滑超过 120px 关闭、右上 × 关闭、键盘 Esc 关闭；安卓返回键先关预览。关掉后仍在原会话、滚动位置不变、流式回复不中断。网页版不再开新标签页。",
+      "status": "inferred",
+      "verification": [
+        "`_probe/image-viewer.mjs` 13/13（headless Chrome 157 / 390×844 触摸仿真，退出码 0）：点图后 #root 仍在、预览层在 body 且 role=dialog、location 前后一致且不含 blob:；初始 transform=translate(0px, 0px) scale(1) 且 rect 390×693 完整落在 390×844 视口内；CDP 双指拉开（距离 80→280）后 scale=3.5；放大后单指拖 900px，tx=487.5 = 限值 487.5（既没越界、也不是没拖动）；Escape / × / 单指下滑 150px 三种关闭都生效，每次关闭后消息文本仍在、没回欢迎页、location 未变；全程无 Runtime.exceptionThrown",
+        "`test/image-gesture.test.ts` 4 条（固定种子，每条 300 次循环）：clampScale 恒在 [1,4] 且非有限输入回 1；clampTranslate 不越界、limit 为 0 时恒为原点；pinchScale 对距离单调不减、坏读数不产生 NaN 也不放大；doubleTapScale 只出 1 或 2.5",
+        "四道静态门：type / lint（0 警告 0 错误，167 文件）/ test（255 条）/ build；`tools/scan-compat.mjs` error 0 / hint 1 / info 9 / 豁免 0"
+      ],
+      "evidence": [
+        "2026-12-01 本机（Windows，Chrome 157 无头 + CDP Input.dispatchTouchEvent）跑 `_probe/image-viewer.mjs`；种子图换成 900×1600 后重跑，13 条逐条通过",
+        "activeId 那三条是等价证据：store 在页面上下文取不到，故用「消息文本仍在 DOM + 欢迎页那句没出现 + location 未变」三者同时成立，反推当前会话没换；探针注释里写明了这套口径",
+        "旧实现的证据：MessageFile.tsx 原来是 `<a href={blobUrl} target=\"_blank\">`；Capacitor 的 Bridge.launchIntent 对 blob:/data: 返回 false → 同窗口导航；store.ts:105 的 activeId 初值为 null"
+      ],
+      "notes": "inferred：真机没验。双指手势在真实触屏上的手感、iOS Safari 的 touch-action 行为、预览开着时安卓返回键的层级，都只有代码与无头证据。探针里的夹取断言一开始是空转的（64×64 的种子图放大到 4 倍也撑不满视口、限值恒 0），2026-12-01 复查时把种子图换成 900×1600 才真正验到边界——断言通过不等于断言有效，这条留着提醒下一个人。"
+    },
+    {
+      "id": "share-001",
+      "priority": 2,
+      "area": "messages",
+      "title": "APK 里文档附件改用系统分享，网页版仍开新标签页",
+      "user_visible_behavior": "APK 里点消息中的文档卡片，先把文件写进应用缓存目录再弹系统分享面板（可存到「文件 / 下载」或转发）；失败时提示「这个文件打不开，请重试」。网页版行为与改动前完全一致（新标签页打开该地址）。",
+      "status": "inferred",
+      "verification": [
+        "type / lint（0 警告 0 错误）/ test（255 条）/ build 全绿",
+        "产物核对：saveBlobOnNative 在主 chunk 内；dist 与 android/app/src/main/assets/public 已同步",
+        "代码分流：isNativeApp() 为真走 saveBlobOnNative(file.name, await loadFile(file.id))；为假仍走 window.open(url, '_blank', 'noreferrer')；失败 showToast({ key: 'fileOpenFailed' })，没有静默分支"
+      ],
+      "evidence": [
+        "2026-12-01 本机：只有静态门与产物核对，原生写盘与分享面板没有真机证据"
+      ],
+      "notes": "inferred：真机未验。分块写的阈值与块长沿用既有的 native/chunkPlan（8MB / 3MB），本轮未改；Share.share 在用户取消时的返回行为也未在真机确认。"
+    },
+    {
+      "id": "picker-001",
+      "priority": 1,
+      "area": "chatInput",
+      "title": "APK 附件按钮加「从相册选择」（系统 Photo Picker）",
+      "user_visible_behavior": "APK 里点回形针先弹两项菜单：从相册选择 / 选择文件。选相册会打开系统相册，挑中的照片直接进入上传；取消不动界面；取不到时提示「没能从相册取到图片，换一张或改用「选择文件」」。网页版没有菜单，仍是原来的文件选择器。",
+      "status": "inferred",
+      "verification": [
+        "`test/photo-picker.test.ts` 5 条：jpeg→jpg；其它格式小写原样保留；空格式回 jpg；序号从 1 起；坏序号（0 / 负数 / 小数 / NaN）退到 1",
+        "`pnpm exec cap sync android` 认出 6 个插件，含 @capacitor/camera@8.2.7；capacitor.plugins.json 里 com.capacitorjs.plugins.camera.CameraPlugin 已在列；capacitor.settings.gradle 含 :capacitor-camera",
+        "AndroidManifest.xml 同步后核对：windowSoftInputMode=\"adjustResize\" 仍在、ModuleDependencies service 在、READ_MEDIA_IMAGES 在、根节点有 xmlns:tools",
+        "APK 产物 assets/public/static/js/*.js 里能搜到「从相册选择」，说明菜单文案进了包",
+        "四道静态门全绿（test 255 条）"
+      ],
+      "evidence": [
+        "2026-12-01 本机：纯函数测试 + cap sync 产物核对；系统相册、权限弹窗、内容 URI 读取都没有真机证据"
+      ],
+      "notes": "inferred：真机未验。三条待真机：① 系统相册是否真的弹出；② Camera.pickImages 给的 webPath（可能是 file:// 也可能是内容 URI）经 Capacitor.convertFileSrc 后能否 fetch 到；③ 旧机型回退到 ACTION_OPEN_DOCUMENT 时的表现。pickImages 在 8.2.7 上已标 deprecated（新接口是 chooseFromGallery），本轮按任务卡指定沿用，等插件主版本再迁移。"
+    },
     {
       "id": "ime-003",
       "priority": 1,

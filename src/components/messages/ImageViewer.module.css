@@ -1,0 +1,56 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  /* 盖住设置弹窗（1000）与裁剪器（1100），但留在轻提示（2000）之下，关闭时的提示不会被黑底吃掉 */
+  z-index: 1500;
+  background-color: #000;
+  overscroll-behavior: contain;
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  /* 手势全在 JS 里处理，别让浏览器再插一手做滚动 / 双击缩放 */
+  touch-action: none;
+}
+
+.image {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+  will-change: transform;
+}
+
+.close {
+  position: absolute;
+  top: 12px;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  right: 12px;
+  right: calc(env(safe-area-inset-right, 0px) + 12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  cursor: pointer;
+
+  svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.close:hover {
+  background-color: rgba(255, 255, 255, 0.28);
+}

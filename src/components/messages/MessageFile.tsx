@@ -4,9 +4,12 @@ import { useTranslate } from '../../i18n/index.js'
 import { useUploads } from '../../services/attachments.js'
 import { loadFile } from '../../services/chat/db.js'
 import type { FileAttachment } from '../../services/chat/types.js'
+import { isNativeApp, saveBlobOnNative } from '../../services/native/platform.js'
 import { IconPhotoErrorFill20, IconRefreshOutline16 } from '../base/icons.js'
+import { showToast } from '../base/toastState.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { FileCard } from '../files/FileCard.js'
+import { openImage } from './imageViewerState.js'
 import styles from './MessageFile.module.css'
 
 /** 原件从 IndexedDB 读出并生成本地地址；undefined 表示加载中，null 表示原件缺失。 */
@@ -76,7 +79,13 @@ export const MessageFile = ({
           <IconPhotoErrorFill20 />
         </span>
       ) : (
-        <img src={url} alt={file.name} loading="lazy" decoding="async" onError={() => setFailedUrl(url)} />
+        <img
+          src={url}
+          alt={file.name}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailedUrl(url)}
+        />
       )
     ) : null
 
@@ -137,21 +146,46 @@ export const MessageFile = ({
       )
     }
 
-    // 正常态：链接到原件
+    // 正常态：应用内预览。不再用 <a href={blobUrl}> —— 原生壳里那是一次同窗口导航，
+    // 会把整个 SPA 卸载掉（返回即重载，回到新会话）；网页版则只剩原始尺寸、没有缩放。
     return url ? (
-      <a
+      <button
+        type="button"
         className={clsx(styles.image, styles.imageThumb)}
-        href={url}
-        target="_blank"
-        rel="noreferrer"
         title={file.name}
+        aria-label={t('imageViewerLabel', { name: file.name })}
+        onClick={() => openImage({ url, name: file.name })}
       >
         {preview}
-      </a>
+      </button>
     ) : (
       // 原件还没加载出来（极短暂）
       <div className={styles.image} />
     )
+  }
+
+  /**
+   * 文档：网页版沿用新标签页；原生壳里 WebView 不认 `a[download]` 那一套，
+   * 写进应用缓存目录再交给系统分享面板，用户自己存到「文件 / 下载」或转发。
+   * 失败必须说出来——静默的话用户只会以为「点了没反应」。
+   */
+  const openDocument = async () => {
+    if (!url) {
+      return
+    }
+    if (!isNativeApp()) {
+      window.open(url, '_blank', 'noreferrer')
+      return
+    }
+    try {
+      const blob = await loadFile(file.id)
+      if (!blob) {
+        throw new Error('original file is missing')
+      }
+      await saveBlobOnNative(file.name, blob)
+    } catch {
+      showToast({ key: 'fileOpenFailed', type: 'error' })
+    }
   }
 
   return (
@@ -161,7 +195,7 @@ export const MessageFile = ({
       status={uploading ? 'uploading' : failed ? 'error' : 'done'}
       error={errorText}
       onRetry={retry ?? undefined}
-      onOpen={url && !upload ? () => window.open(url, '_blank', 'noreferrer') : undefined}
+      onOpen={url && !upload ? () => void openDocument() : undefined}
     />
   )
 }

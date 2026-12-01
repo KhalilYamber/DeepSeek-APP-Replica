@@ -11,7 +11,8 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 仓库根：`D:\GitHub_place\projects\DeepSeek 复刻APP\chat-demo`（git 仓库，remote 指向 GitHub `KhalilYamber/DeepSeek-APP-Replica`）
 - 标准启动路径：`./init.ps1`（依赖同步 + 六道门：type / lint / test / build / 产物齐全 / 内核兼容）
 - 标准验证路径：`pnpm test`；完整跑 `./init.ps1`
-- 当前功能账：57 条（0.4.18 新增 4 条：字体四档、头像裁剪、设置页三栏为 passing；背景图因真机未验标 inferred）
+- 当前功能账：**66 条**（2026-12-01 新增 3 条：viewer-001 应用内看图、share-001 文档走系统分享、picker-001 相册选图，三条都因真机未验标 inferred）
+- 未发版的一轮改动：应用内看图（网页版与 APK 共用）+ APK 相册选图，见 § Session 042；版本号、APK、tag、Release 都没动
 - 当前 blocker：无
 - 应用显示名：**DS Echo**（0.4.3 起；仓库名与 `appId` 不变，见 ARCHITECTURE 决策 23）
 - 最近发布：**v0.4.18**（2026-11-22，Latest）——字号四档、头像裁剪、对话背景、设置页分栏、草稿跨刷新保留。Release 含 `DS-Echo-0.4.18-20261121-debug.apk`（6,423,522 字节 / `versionCode 418`），CI run 44910342154 全绿（含 Pages 发布）。**这一版没动数据库**，仍是库 13，可退回 0.4.17
@@ -951,3 +952,35 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 补了两条属性测试，覆盖 0.4.26 修的那两个 bug：`frameHeightStyle` 绝不写 `0px` / `markerOffsetInFrame` 不跟着帧移动两次。测试总量 **246 条**
 - 已知但**不修**的小事：键盘收起动画期间恰好点一下输入框，那一下可能被主动失焦吃掉（需要再点一次）。窗口极窄，按「很小且无关紧要」处理，记在这里备查
 - 下一步：无。iPad 与手机两条都已验收，仓库干净
+
+### Session 042
+
+- 日期：2026-12-01
+- 本轮目标：按任务卡做 A→E 四组，一个会话做完——A 应用内看图（两端共用）、B APK 文档改系统分享、C APK 相册选图、D 测试与探针、E 文档。**不改版本号、不打 APK、不推 tag、不发 Release**（等点名）
+- 定位（任务卡给的方向，本轮逐条核过）：
+  - 图片是 `<a href="blob:…" target="_blank">`；Capacitor 的 `Bridge.launchIntent` 对 `blob:`/`data:` 明确返回 false，又没开多窗口 → **同窗口导航**
+  - 导航卸载了 SPA，返回 = 重载；`store.ts:105` 的 `activeId` 初值 null → 落到新会话
+  - 缩放无效来自 `Bridge.java` 的 `setBuiltInZoomControls(config.isZoomableWebView())`，项目没开 `zoomEnabled`
+  - 附件按钮弹的是文档选择器：`BridgeWebChromeClient.onShowFileChooser` → `fileChooserParams.createIntent()`
+- 已完成：
+  - **A｜应用内看图**：新增 `src/utils/imageGesture.ts`（缩放区间、边界夹取、捏合、双击，纯函数）、`src/components/messages/imageViewerState.ts`（zustand，仿 toastState）、`ImageViewer.tsx` + `.module.css`（portal 到 body、黑底、`role="dialog"`、手势走**原生** `addEventListener` + `passive:false`）；`MessageFile.tsx` 的正常态图片 `<a>` 改 `<button>`；`App.tsx` 挂载；`useNativeShell.ts` 的返回键第一件事改成关预览；词表加 `imageViewerLabel` / `closeImage`
+  - **B｜文档分享**：`MessageFile.tsx` 的文档分支按 `isNativeApp()` 分流——原生走 `saveBlobOnNative`（复用，不重写），网页版仍 `window.open`；失败 toast `fileOpenFailed`，不留静默分支
+  - **C｜相册选图**：`pnpm add @capacitor/camera`（8.2.7）；新增 `src/services/native/photoName.ts`（纯函数，给测试）与 `photoPicker.ts`（`pickImages` → `convertFileSrc` → `fetch` → `File`，取消返回空数组）；`ChatInput.tsx` 在原生壳里用 `base/Menu` 弹两项（相册/文件），网页版渲染路径未动；`AndroidManifest.xml` 加 `READ_MEDIA_IMAGES`、`xmlns:tools` 与 Play 服务的 `ModuleDependencies` service；`capacitor.config.ts` 未开 `zoomEnabled`
+  - **D｜测试与探针**：`test/image-gesture.test.ts` 4 条（固定种子、每条 300 次）、`test/photo-picker.test.ts` 5 条、`_probe/image-viewer.mjs` 13 条断言
+  - **E｜文档**：CHANGELOG 加 `[未发布]`、ARCHITECTURE 加决策 39、`docs/known-devices.md` 加两行清单 + 一行未验风险、`feature_list.json` 加三条（均 inferred）、本文件
+- 运行过的验证：
+  - 每组各跑一次静态门，最后再全量一次：`pnpm type` OK；`pnpm lint` **0 警告 0 错误 / 167 文件**；`pnpm test` **255 条全过**（A 组时 250、C 组 255）；`pnpm build` OK
+  - `_probe/image-viewer.mjs` **13/13**：点图后 `#root` 仍在、预览层在 body、location 前后一致且无 `blob:`；初始 `translate(0px, 0px) scale(1)`、rect 390×693 全在视口内；CDP 双指拉开后 scale=3.5；放大后拖 900px 被夹在 **tx=487.5 = 限值**；Escape / × / 下滑 150px 三种关闭都生效，且每次关闭后会话都还在（等价证据，见下）
+  - `node tools/scan-compat.mjs`：**error 0 / hint 1 / info 9 / 豁免 0**
+  - `pnpm exec cap sync android`：认出 **6 个插件**（含 `@capacitor/camera@8.2.7`）；同步后核对 `windowSoftInputMode="adjustResize"`、`ModuleDependencies`、`READ_MEDIA_IMAGES`、`xmlns:tools` 都在；APK 产物里能搜到「从相册选择」「查看图片」
+- 两处值得记下来的判断：
+  - **探针的夹取断言一开始是空转的**：子代理交来的版本用 64×64 的种子图，放大到 4 倍也只有 256px，撑不满 390 的视口，限值恒 0——那条 PASS 只证明「拖着不动」，分不清「夹取生效」和「拖动路径没进」。改成 900×1600 之后限值 487.5，tx 正好贴在限值上，才算真验到。**断言通过不等于断言有效**
+  - **activeId 取不到**，用三条等价证据反推：消息文本仍在 DOM、欢迎页那句没出现、location 未变。探针注释里写明了口径，别当成直接读到了 store
+- **未验证（按 inferred 记，不许写成通过）**：
+  - 真机上的双指手势手感、iOS Safari 的 `touch-action`、预览开着时安卓返回键的层级
+  - 系统相册是否真的弹出；`webPath` 经 `convertFileSrc` 后能否 `fetch` 到（可能是 file:// 或内容 URI）
+  - 原生写盘 + 系统分享面板（`saveBlobOnNative` 的老链路，本轮只改了调用点）
+  - 全部证据来自本机 Chrome 157 无头（CDP 双指）+ 产物核对
+- 已知遗留：`Camera.pickImages` 在 8.2.7 上已标 deprecated（新接口 `chooseFromGallery`），本轮按任务卡指定沿用，迁移是一次小改动，留给插件主版本
+- 下一步最佳动作：真机装一版（需先点名发版），走三条：① 点图片 → 双指缩放 → 返回键；② 点文档卡片 → 分享面板；③ 点附件 → 从相册选择 → 选中进入上传
+

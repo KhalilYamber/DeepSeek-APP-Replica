@@ -3,6 +3,7 @@ import { App as NativeApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { closeSearchPanel, useSearchPanel } from '../components/search/searchPanelState.js'
 import { closeSettings, useSettingsDialog } from '../components/settings/settingsDialogState.js'
+import { closeImage, useImageViewer } from '../components/messages/imageViewerState.js'
 import { closeMobileSider, useMobileSider } from '../components/sider/mobileSiderState.js'
 import { newChat, useChatStore } from '../services/chat/store.js'
 import { useTheme } from './theme.js'
@@ -38,6 +39,11 @@ const getSystemBars = (): SystemBarsPlugin | undefined => {
  * 不接管的话按一次返回就直接杀进程，会话里没发出去的内容会丢。
  */
 const handleBack = () => {
+  // 看图是全屏浮层，它是「最上层」，返回键先关它
+  if (useImageViewer.getState().image !== null) {
+    closeImage()
+    return
+  }
   if (useSettingsDialog.getState().open) {
     closeSettings()
     return

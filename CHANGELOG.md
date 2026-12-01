@@ -2,6 +2,30 @@
 
 本项目的显著变更记在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [未发布]
+
+### 新增 — 应用内看图（网页版与 APK 共用）
+
+- 点消息里的图片不再跳转，改成应用内全屏预览：黑底、整图铺满、双指缩放（1–4 倍）、双击放大/还原、放大后单指拖动并在边界夹住、单指下滑超过 120px 关闭、右上 × 关闭、键盘 Esc 关闭；安卓返回键先关预览。
+- 旧做法是 `<a href="blob:…" target="_blank">`。Capacitor 的 `launchIntent` 对 `blob:`/`data:` 明确返回 false，项目又没开多窗口，于是变成**同窗口导航**：SPA 被卸载，返回即重载、回到新会话，原会话正在流式输出的回复也断了。分析见 ARCHITECTURE 决策 39 与 `docs/known-devices.md`。
+- 手势一律走原生 `addEventListener` + `passive:false`——React 合成事件的 `touchmove` 是 passive 的，里面 `preventDefault` 无效。缩放与夹取的数学抽到 `src/utils/imageGesture.ts`，由固定种子的属性测试守着；没引第三方预览库。
+
+### 新增 — APK 里文档改用系统分享
+
+- 消息里的文档卡片：网页版仍是新标签页打开；原生壳里先写进应用缓存目录再交给系统分享面板（复用已有的 `saveBlobOnNative`，大文件仍走分块写）。失败弹「这个文件打不开，请重试」，不再静默。
+
+### 新增 — APK 附件按钮多了「从相册选择」
+
+- 原生壳里点回形针先弹两项菜单：**从相册选择**（`@capacitor/camera` 的系统 Photo Picker）/ **选择文件**（原来的文档选择器）。网页版渲染路径一个字没改。
+- `AndroidManifest.xml`（手工维护文件，见决策 8）加 `READ_MEDIA_IMAGES` 与 Google Play services 的 `ModuleDependencies` service（让 Android 11/12 的 Go 机型能装回移版 Photo Picker），根节点补 `xmlns:tools`。
+- `capacitor.config.ts` 没有开 `zoomEnabled`：缩放只该作用在图片上，整页跟着糊没有意义。
+
+### 说明
+
+- 验证：`pnpm type` / `pnpm lint`（0 警告 0 错误）/ `pnpm test`（255 条）/ `pnpm build` 全绿；`node tools/scan-compat.mjs` → error 0 / hint 1 / info 9；`_probe/image-viewer.mjs` **13/13**；`pnpm exec cap sync android` 认出 6 个插件（含 `@capacitor/camera@8.2.7`）。
+- 涉及设备的仍是 `inferred`：真机上的双指手势、系统相册是否真的弹出、`fetch` 能否读到相册给的 `webPath`、安卓返回键的层级，都只在本机 Chrome 157 无头 + CDP 双指事件里验过。
+- **不改版本号、不打 APK、不推 tag**：等点名再做。
+
 ## [0.4.28] - 2026-12-01
 
 ### 验收 — iPad 键盘布局这条结案
