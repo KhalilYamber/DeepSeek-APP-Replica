@@ -25,13 +25,15 @@
       "user_visible_behavior": "iPad 上把键盘叫出来后，输入框贴着键盘上沿，屏幕中间不再出现大片空白；收起键盘界面恢复全高。",
       "status": "inferred",
       "verification": [
-        "`_probe/keyboard-frame.mjs` 8/8：1080×740 + 触屏仿真（桌面布局），伪造视觉视口 415 → 这帧打上 `data-frame-clamped`、高度 415px、定位 fixed 贴住 0；恢复 740 → 标记撤掉、高度回 740px、定位回 absolute",
-        "四道静态门：type / lint（0 警告 0 错误）/ test（217 条）/ build"
+        "`_probe/keyboard-frame.mjs` **17/17**：1080×740 + 触屏仿真（桌面布局）——伪造键盘（vv 415）→ 模式 `shrink`、高度 415px、fixed；恢复 → `idle`、高度 740px、absolute；伪造「占位够大但比例不像键盘」（vv 600）→ 模式 `lift`、帧高 740px、`--kb-inset` 140px；浮层出现/消失/自动弹出的三条也在内",
+        "`test/viewport-geom.test.ts` 13 条 + `test/viewport-calibration.test.ts` 7 条：占位公式、shrink/lift 选择、越界夹取、坏读数、缩放、标定三态（可信/不可信/测不了）",
+        "回归：`_probe/ime-enter.mjs` 13/13、`_probe/draft-persist.mjs` 4/4、`measure-layout --check` 10 档与基线一致",
+        "四道静态门：type / lint（0 警告 0 错误）/ test（229 条）/ build"
       ],
       "evidence": [
         "2026-11-26 作者在 iPad 微信里截图：输入框跑到导航栏正下方，中部约三分之一屏是空白，键盘贴在底部（约占 44% 屏高）"
       ],
-      "notes": "根因：`useMobileViewport` 原先只在移动端布局开启，iPad 横屏宽 1080 走桌面布局，所以这帧保持整页高度，输入框落在键盘后面，系统再把整页平移上来露出空白。改法：触屏设备都启用跟随，键盘接管时给这帧打 `data-frame-clamped`，CSS 改成 fixed 贴视觉视口。**真机未复验**：探针只证明帧的收缩与定位，不证明 iOS 不再平移整页。"
+      "notes": "0.4.22 那版是猜的（整帧钉到视觉视口），真机复验仍偶发，已作废。0.4.25 重建为子系统（ARCHITECTURE 决策 38）：键盘占位按 `innerHeight − vv.height − offsetTop` 算；`shrink` / `lift` 两种模式由**真机标定**决定——帧顶摆 2×2 标记，`elementFromPoint(1,1)` 验偏移是否属实，被遮罩挡住时判「测不了」而不误切。**iPad 真机仍未复验**：判据从「帧的数值对不对」扩到「模式选得对不对」，探针只覆盖后者。"
     },
     {
       "id": "ime-001",

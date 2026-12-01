@@ -896,3 +896,22 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - **0.4.22 真机反馈（2026-11-26 16:4x）**：「偶尔还是出现这个问题」，且作者指出我的解释可能说反了——**不是键盘把页面往下顶，是输入框被往上顶**。0.4.22 的视口跟随没能消掉这一次
 - **0.4.23 的处置：先取证，不再猜。** 新增 `#kbdiag` 浮层（`src/components/diag/ViewportOverlay.tsx`）：地址带 hash 时右下角实时显示 inner / vv / offTop / scale、这帧的内联高度与计算 top、最近一次判定结论、焦点元素与输入框的上下边界，带「记一笔 / 复制」。视口判定现在会把最后一次读数与结论存到模块变量（`getLastClamp()`）供它读取。`_probe/keyboard-frame.mjs` 扩到 11/11
 - 下一步最佳动作：让作者在 iPad 上打开 `…/#kbdiag`，复现「输入框被顶上去」那一刻，截图或复制浮层读数。重点看两点：**`offTop` 是否为 0 而界面实际被平移过**（那说明 iOS 平移了但没报 offsetTop，帧的 top 补偿就落空），以及**输入框 bottom 与 vv 的关系**
+
+### Session 038
+
+- 日期：2026-12-01
+- 本轮目标：iPad「叫出键盘后输入框被顶上去」不再靠猜，按公开的成熟实现重建视口跟随
+- 检索到的依据（两轮，收口）：elizaOS 的 `ContinuousChatOverlay` 给出键盘占位公式 `innerHeight − vv.height − offsetTop`；Chromium issue 587459119 记录 iPadOS 键盘收起后仍保持平移；mold 提交 89a6b8a 与一个小项目补丁给出「焦点/收起后复位」的处置
+- **否决了一条抄法**：mold 的「键盘收起后 `window.scrollTo(0,0)`」在本仓库不成立——`global.css` 里 `body { overflow: hidden }`，文档根本滚不动，`scrollY` 恒为 0，那是空动作
+- 已完成：
+  - 新增 `src/app/viewport/`：`read.ts`（读数）、`geom.ts`（纯判定 + 标定判决）、`engine.ts`（事件接线与样式写入）；删除 `viewportClamp.ts`，旧 8 条单测迁入并扩写
+  - **两种模式**：`shrink`（帧钉视觉视口）/ `lift`（帧保持全高、输入区按 `--kb-inset` 抬起）
+  - **运行时标定**：帧顶摆 2×2 标记，`elementFromPoint(1,1)` 验偏移是否属实；命中的是本帧之外的元素（弹窗/遮罩）时判「测不了」，不误切模式
+  - 自诊浮层加 `mode` / `标定` 两行；新增长按页脚「内容由 AI 生成」900ms 打开（微信里改地址等于重开，必须有不刷新的入口）；首页在桌面布局下也渲染该行
+- 运行过的验证：
+  - `_probe/keyboard-frame.mjs` **17/17**（shrink / lift / 复位 / 浮层三条）
+  - `test` **229 条**（新增 `viewport-geom` 13 条、`viewport-calibration` 7 条）；type / lint / build 全绿
+  - 回归：`ime-enter` 13/13、`draft-persist` 4/4、`measure-layout --check` 10 档与基线一致
+- 踩到的坑：探针里「使用前须知」遮罩盖住左上角，标定把「标记没被命中」误读成「偏移不可信」，整台设备被切到 lift。修法是给命中测试加第三态——命中的是本帧之外的元素就返回「测不了」
+- **未验证（按 inferred 记）**：iPad 真机上的实际表现。判据已从「帧的数值对不对」扩到「模式选得对不对」，但探针只覆盖后者
+- 下一步最佳动作：作者确认版本 0.4.25 后开关键盘；若仍异常，长按页脚打开浮层，把 `mode=` 与 `标定=` 两行发回来
