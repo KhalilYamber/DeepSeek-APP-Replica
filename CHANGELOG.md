@@ -4,6 +4,14 @@
 
 ## [未发布]
 
+### 修复 — 看图浮层里按 Tab，焦点会跑到黑底后面
+
+- 症状：看图时按一下 Tab，`document.activeElement` 变成 `BODY`——焦点跑出了 `role="dialog"`。下一次回车就可能点到遮罩背后看不见的控件（比如发送）。
+- 定位：2026-12-01 的桌面输入档探针抓到的（触摸档完全碰不到这条路径）。原来的 keydown 只处理 Escape。
+- 改法：把「拦哪几个键、拦了做什么」抽成纯函数 `src/components/messages/imageViewerKeys.ts`（Escape → 关、Tab → 把焦点钉回关闭键、其余一律放过），组件只做接线。
+- 验证：探针补了桌面输入档（鼠标点开、滚轮放大、Tab、点黑底、焦点回到缩略图），**19/19**；变异验证——把 Tab 的拦截改回 `ignore` 后同一条探针变成 **18/19、退出码 1**（报 `Tab 不会把焦点跑出浮层 — BODY`），改回即回到 19/19。
+- 同时把这些约束写成了属性测试 `test/viewer-bugs.property.test.ts`（7 条）：本轮三个 bug 各一条，另加几何与文件名的四条纯属性——为什么这么映射写在文件头。
+
 ### 新增 — 应用内看图（网页版与 APK 共用）
 
 - 点消息里的图片不再跳转，改成应用内全屏预览：黑底、整图铺满、双指缩放（1–4 倍）、双击放大/还原、放大后单指拖动并在边界夹住、单指下滑超过 120px 关闭、右上 × 关闭、键盘 Esc 关闭；安卓返回键先关预览。
@@ -22,7 +30,8 @@
 
 ### 说明
 
-- 验证：`pnpm type` / `pnpm lint`（0 警告 0 错误）/ `pnpm test`（255 条）/ `pnpm build` 全绿；`node tools/scan-compat.mjs` → error 0 / hint 1 / info 9；`_probe/image-viewer.mjs` **13/13**；`pnpm exec cap sync android` 认出 6 个插件（含 `@capacitor/camera@8.2.7`）。
+- 验证：`pnpm type` / `pnpm lint`（0 警告 0 错误）/ `pnpm test`（**262 条**）/ `pnpm build` 全绿；`node tools/scan-compat.mjs` → error 0 / hint 1 / info 9；`_probe/image-viewer.mjs` **19/19**（含桌面输入档）；`pnpm exec cap sync android` 认出 6 个插件（含 `@capacitor/camera@8.2.7`）。
+- 复查更正（2026-12-01）：C 组原先担心的「相册给的 `webPath` 可能 `fetch` 不到」**不成立**——Android 的 `pickImages` 用 `FileUtils.getPortablePath` 返回的就是本地服务地址（`http://localhost/_capacitor_file_/…`），而 `Capacitor.convertFileSrc` 只改写 `file://` / `content://`，其余原样返回。这条从「待真机验」降级为「源码已证」，已写进 `docs/known-devices.md`。
 - 涉及设备的仍是 `inferred`：真机上的双指手势、系统相册是否真的弹出、`fetch` 能否读到相册给的 `webPath`、安卓返回键的层级，都只在本机 Chrome 157 无头 + CDP 双指事件里验过。
 - **不改版本号、不打 APK、不推 tag**：等点名再做。
 

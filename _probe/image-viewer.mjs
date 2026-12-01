@@ -267,6 +267,42 @@ const pinchOut = async (cx, cy) => {
   await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 }
 
+/** 鼠标点击：桌面档真正的路径，合成 click 证明不了「点得到」 */
+const clickAt = async (x, y) => {
+  await send('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x,
+    y,
+    button: 'left',
+    clickCount: 1,
+  })
+  await sleep(40)
+  await send('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x,
+    y,
+    button: 'left',
+    clickCount: 1,
+  })
+}
+
+const wheelUp = async (x, y) => {
+  await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -120 })
+}
+
+const pressTab = async () => {
+  const key = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 }
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', ...key })
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', ...key })
+}
+
+/** 焦点落在谁身上：没有 aria-label 就报标签名 */
+const readFocus = () =>
+  evaluate(`(function () {
+    var el = document.activeElement
+    return el ? (el.getAttribute('aria-label') || el.tagName) : null
+  })()`)
+
 const pressEscape = async () => {
   const key = {
     key: 'Escape',
@@ -573,6 +609,50 @@ try {
     `重开时 scale=${round(swipeScale)}，下滑 ${150}px`
   )
   await checkSessionIntact('第三次关闭（下滑）后', hrefBefore)
+
+  // —— 桌面输入：鼠标点开、滚轮放大、Tab 不逃出浮层、点黑底关闭、焦点回到缩略图 ——
+  // 手机档走 touch，桌面档走 click / wheel / keydown。同一层组件，两套事件族都得成立；
+  // 2026-12-01 这一组就是靠 Tab 那条抓到真问题的（焦点跑到了 BODY）。
+  const thumbForMouse = (await readViewer()).thumb
+  if (thumbForMouse) {
+    // 先把焦点放到缩略图上，「关闭后回到原处」才有确定的对照物
+    await evaluate(`document.querySelector(${JSON.stringify(THUMB_SELECTOR)}).focus(); true`)
+    await clickAt(thumbForMouse.x, thumbForMouse.y)
+  }
+  const openedByMouse = await waitFor(
+    `!!document.querySelector(${JSON.stringify(VIEWER_SELECTOR)})`,
+    20,
+    150
+  )
+  const mouseState = await readViewer()
+  check('鼠标点缩略图也能打开预览', openedByMouse)
+  const mouseCenter = {
+    x: (mouseState.rect?.left ?? 0) + (mouseState.rect?.width ?? 0) / 2,
+    y: (mouseState.rect?.top ?? 0) + (mouseState.rect?.height ?? 0) / 2,
+  }
+  await wheelUp(mouseCenter.x, mouseCenter.y)
+  await sleep(250)
+  const wheeled = parseTransform((await readViewer()).transform)
+  check(
+    '滚轮向上放大到 1 倍以上',
+    wheeled !== null && wheeled.scale > 1,
+    `scale=${round(wheeled?.scale ?? 1)}`
+  )
+  await pressTab()
+  await sleep(150)
+  const focusAfterTab = await readFocus()
+  check('Tab 不会把焦点跑出浮层', focusAfterTab === CLOSE_LABEL, String(focusAfterTab))
+  await clickAt(5, 5)
+  const closedByBackdrop = await waitFor(
+    `!document.querySelector(${JSON.stringify(VIEWER_SELECTOR)})`,
+    20,
+    150
+  )
+  await sleep(150)
+  const focusAfterClose = await readFocus()
+  check('点黑底关闭', closedByBackdrop)
+  check('关闭后焦点回到缩略图', focusAfterClose === VIEWER_LABEL, String(focusAfterClose))
+  await checkSessionIntact('第四次关闭（点黑底）后', hrefBefore)
 
   // 收尾截图：重开预览层，留下真正要看的那一屏
   const reopenedForShot = await openViewer()

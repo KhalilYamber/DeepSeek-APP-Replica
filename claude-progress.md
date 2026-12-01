@@ -984,3 +984,23 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 已知遗留：`Camera.pickImages` 在 8.2.7 上已标 deprecated（新接口 `chooseFromGallery`），本轮按任务卡指定沿用，迁移是一次小改动，留给插件主版本
 - 下一步最佳动作：真机装一版（需先点名发版），走三条：① 点图片 → 双指缩放 → 返回键；② 点文档卡片 → 分享面板；③ 点附件 → 从相册选择 → 选中进入上传
 
+### Session 043
+
+- 日期：2026-12-01（接 Session 042，debug + 把 bug 变成属性测试）
+- 本轮目标：复审上一轮 A→E 的改动，只修真问题；没有就 0 改动。并要求「修过的每个 bug 都有属性测试」
+- 复审结论：**产品代码里只有一个真 bug**（看图浮层的焦点逃逸），其余两条是误报或否证：
+  - **真 bug**：看图时按 Tab，`document.activeElement` 变成 `BODY`——焦点跑出了 `role="dialog"`，下一次回车可能点到黑底后面看不见的控件。原来只处理 Escape。
+  - 误报：临时桌面脚本报「滚轮不放大」，实为我脚本里的正则转义写坏（`/scale\\(/`），产品是好的（实测 scale=1.15）。
+  - 否证：C 组担心的「相册 `webPath` 可能 `fetch` 不到」不成立——Android 端 `webPath` 就是本地服务地址，`convertFileSrc` 其余输入原样返回。已改写 `docs/known-devices.md` 那一行。
+- 改动（很小）：
+  - 新增 `src/components/messages/imageViewerKeys.ts`：`viewerKeyAction(key)` 三态（close / trap-focus / ignore），把「拦哪几个键」变成纯函数
+  - `ImageViewer.tsx` 的 keydown 改成按该函数分派；Tab / Shift+Tab 把焦点钉回关闭键
+  - `_probe/image-viewer.mjs` 补「桌面输入档」：鼠标点开、滚轮放大、Tab、点黑底关闭、关闭后焦点回到缩略图 → 13 条变 **19 条**
+- 属性测试（`test/viewer-bugs.property.test.ts`，7 条）：bug 1（图片不得再是链接、预览层挂 body、返回键先关它、手势必须原生 `passive:false`）／bug 2（原生分支走系统分享、失败必须 toast）／bug 3（键盘策略只拦 Escape 与 Tab，随机键一律放过）／几何三条（放大后平移量必须为正、捏合往返闭合、夹取幂等对称不越界）／文件名一条
+- 写测试时自己踩的两个坑（都记在文件里）：
+  1. 捏合往返属性一开始漏了「碰到下限」的情况，1.59 捏到 1 再捏回来得 1.73——不是产品 bug，是属性少了一个前提，补上后成立
+  2. bug 3 的静态断言原本查 `action === 'trap-focus'`，而组件当时用提前 return 写的、字面量不存在；改成显式分支后既能测也更好读
+- 运行过的验证：type / lint（0 警告 0 错误，168 文件）/ test **262 条**（255 + 7）/ build 全绿；探针 **19/19**；
+  **变异验证**：把 Tab 的拦截改回 `ignore` → 探针 **18/19、退出码 1**（报「Tab 不会把焦点跑出浮层 — BODY」）→ 改回即 19/19
+- **未验证**：真机仍未碰（与上一轮相同的三条：真机手势、系统相册、分享面板）
+- 下一步：真机复验那三条；本轮的 Tab 修复在桌面浏览器里也能直接验（看图 → Tab → 焦点应始终在关闭键上）

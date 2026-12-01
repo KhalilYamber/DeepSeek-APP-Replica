@@ -10,6 +10,7 @@ import {
   translateLimit,
 } from '../../utils/imageGesture.js'
 import { IconCloseOutline16 } from '../base/icons.js'
+import { viewerKeyAction } from './imageViewerKeys.js'
 import { closeImage, useImageViewer } from './imageViewerState.js'
 import styles from './ImageViewer.module.css'
 
@@ -205,9 +206,18 @@ export const ImageViewer = () => {
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
+      const action = viewerKeyAction(event.key)
+      if (action === 'ignore') {
+        return
+      }
+      event.preventDefault()
+      if (action === 'close') {
         closeImage()
+        return
+      }
+      if (action === 'trap-focus') {
+        // Tab / Shift+Tab 都留在关闭键上：浮层里只有它是可聚焦的，跑出去就等于跑到黑底后面
+        closeRef.current?.focus({ preventScroll: true })
       }
     }
 

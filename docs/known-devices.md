@@ -45,7 +45,7 @@
 | `@container` 换成类名后，带附件消息的缩略图在窄容器下的表现 | 原 `@container (max-width: 63px)` 改成了 `.reasonCompact` 类名，触发条件改为「与文档混排时缩略图为 64px」。构造上等价，但没发过一条真实消息看画面 | 构造等价 + 产物核对，**没有真发消息截图** | 发一条带「失败附件 + 文档」的消息，看缩略图是否仍按预期收窄 |
 | Chromium 93 上的实际表现 | 本轮所有修复的**目标环境**就是它，但手上没有这个内核的设备 | 全部 `inferred`。产物形态 + 同引擎实测 + 规范推演，不等同真机 | 找一台 Android 12 出厂的机器装 debug 包，按下面「真机验证的操作步骤」走一遍 |
 | 键盘让位改成 `adjustResize` 之后的真机表现 | `AndroidManifest.xml` 的 `adjustResize` 与 `index.html` 的 `interactive-widget=resizes-content` 会让布局视口真的变矮，`max-height: 519px` 那条断点就会在**平板横屏打字时**触发，布局中途从桌面切成移动端 | 只验过视口逻辑本身（`_probe/ime-enter.mjs` 8/8、`measure-layout` 10 档与基线一致），**没有真机、没有软键盘** | 真机竖屏打字看输入框是否被顶到键盘上方、收键盘后是否恢复全高；平板横屏若见布局跳变，按上一条把阈值调小（如 `420px`） |
-| APK 里相册取回的照片能不能被 `fetch` 读到 | `@capacitor/camera` 给的 `webPath` 在 Android 上可能是 `file://` 也可能是内容 URI，WebView 直接 `fetch` 会被拦；本轮统一过一遍 `Capacitor.convertFileSrc` 换成本地服务地址，但这只是按文档推的 | 只跑过纯函数测试（文件命名）与 type/lint，**没有真机** | 真机从相册选一张图：缩略图应出现并开始上传；取不到会弹「没能从相册取到图片，换一张或改用「选择文件」」 |
+| APK 里相册取回的照片能不能被 `fetch` 读到（2026-12-01 提出，同日否证） | 担心 `@capacitor/camera` 给的 `webPath` 是 `file://` 或内容 URI，WebView 直接 `fetch` 会被拦 | **源码已证伪**：Android 的 `pickImages` 走 `FileUtils.getPortablePath()`，返回的 `webPath` 本来就是本地服务地址（`http://localhost/_capacitor_file_/…`）；而 `Capacitor.convertFileSrc` 只改写 `file://` 与 `content://`，其余原样返回（见 `@capacitor/android` 的 `FileUtils.java` 与 `@capacitor/core` 的 `convertFileSrcServerUrl`）。保留这一行是因为「先按文档推测、再读源码否证」比结论本身更值得抄 | 真机上仍要看两件不同的事：系统相册有没有弹出来、选完的图有没有真的进入上传链 |
 | Android 15+ 强制边到边时 `adjustResize` 是否还有效 | `targetSdkVersion = 36`，Android 15 起系统强制边到边，`windowSoftInputMode` 可能被忽略，正确做法会变成自己处理 IME insets | 本轮没处理，也没在 Android 15+ 设备上验过 | 拿到 Android 15+ 设备时，先看键盘弹起时输入框是否被遮挡；被遮挡说明这一行在该系统上无效，需要走 insets |
 
 ## 怎么往里加一条
