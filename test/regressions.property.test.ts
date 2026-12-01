@@ -16,6 +16,7 @@ import {
   isKeyboardUp,
   keyboardInset,
   resolveViewport,
+  shouldDropFocus,
 } from '../src/app/viewport/geom.ts'
 import { enterSendsFor } from '../src/app/viewport/inputMode.ts'
 import { createCompositionTracker, isImeSettling } from '../src/utils/imeEnter.ts'
@@ -148,6 +149,21 @@ test('属性：isKeyboardUp 与键盘占位同一门槛', () => {
   for (let i = 0; i < CASES; i++) {
     const reading = { innerHeight: int(200, 1500), visualHeight: int(0, 1500) }
     assert.equal(isKeyboardUp(reading), keyboardInset(reading) >= 120)
+  }
+})
+
+test('属性：只有「键盘从开到关 + 焦点在本帧可编辑元素上」才主动失焦', () => {
+  for (let i = 0; i < CASES; i++) {
+    const keyboardUp = rng() < 0.5
+    const wasKeyboardUp = rng() < 0.5
+    const activeEditableInside = rng() < 0.5
+    const drop = shouldDropFocus({ keyboardUp, wasKeyboardUp, activeEditableInside })
+    assert.equal(drop, wasKeyboardUp && !keyboardUp && activeEditableInside)
+    if (drop) {
+      // 这条约束是「不许在键盘弹着时、或焦点在别处时抢走焦点」
+      assert.equal(wasKeyboardUp && !keyboardUp, true)
+      assert.equal(activeEditableInside, true)
+    }
   }
 })
 

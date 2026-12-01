@@ -86,6 +86,18 @@ export const ViewportOverlay = () => {
 
   useEffect(() => {
     const tick = () => {
+      // lift 是「按键盘占位抬输入区」的退路：一旦用上它，就说明宿主上报的平移不可信，
+      // 这种状态本身就值得记一笔，所以它也触发自动弹出
+      const snapshot = getViewportSnapshot()
+      if (snapshot?.decision.mode === 'lift') {
+        strikes.current += 1
+        if (strikes.current >= 2 && !frozen.current) {
+          frozen.current = true
+          setSnapshots((prev) => [...prev.slice(-4), readLines().join('\n')])
+          setOpen(true)
+        }
+        return
+      }
       if (isInputOutOfView()) {
         strikes.current += 1
         if (strikes.current >= 2 && !frozen.current) {

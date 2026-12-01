@@ -4,6 +4,7 @@ import {
   KEYBOARD_MIN_INSET,
   keyboardInset,
   resolveViewport,
+  shouldDropFocus,
 } from './geom.js'
 import type { Calibration, ViewportDecision, ViewportReading } from './geom.js'
 import { readViewport } from './read.js'
@@ -167,6 +168,19 @@ export const apply = () => {
   if (keyboardUp && !wasKeyboardUp) {
     window.clearTimeout(calibrateTimer)
     calibrateTimer = window.setTimeout(recalibrate, CALIBRATE_DELAY_MS)
+  }
+
+  // 键盘收起时把输入框的焦点一并放掉（判据在 geom.shouldDropFocus）。
+  // 真机复现（2026-12-01 作者 iPad）：焦点还留在输入框里时再次点它，键盘会带着大片空白弹出来；
+  // 从别处把焦点移进来就正常——差别只在「有没有发生一次真正的焦点切换」。
+  const active = document.activeElement as HTMLElement | null
+  const activeEditableInside = Boolean(
+    active &&
+      frame.contains(active) &&
+      (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')
+  )
+  if (shouldDropFocus({ keyboardUp, wasKeyboardUp, activeEditableInside })) {
+    active?.blur()
   }
 
   notify()

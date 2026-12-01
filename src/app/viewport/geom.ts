@@ -145,3 +145,22 @@ export const decideCalibration = (sample: CalibrationSample): Calibration => {
   }
   return sample.markerHit ? 'trusted' : 'untrusted'
 }
+
+/**
+ * 键盘收起时要不要主动把输入框的焦点放掉。
+ *
+ * 真机复现（2026-12-01 作者 iPad）：焦点留在输入框里时再次点它，键盘会带着大片空白弹出；
+ * 从别处把焦点移进来就正常。差别只在「有没有发生一次真正的焦点切换」，所以收起时主动失焦，
+ * 下次点击就退回那条正常路径。
+ *
+ * 只在「键盘从上一次的开→关」这个转变上做，平时不动焦点。
+ */
+export type FocusDropInput = {
+  keyboardUp: boolean
+  wasKeyboardUp: boolean
+  /** 当前焦点是不是本帧内部的可编辑元素 */
+  activeEditableInside: boolean
+}
+
+export const shouldDropFocus = (input: FocusDropInput): boolean =>
+  input.wasKeyboardUp && !input.keyboardUp && input.activeEditableInside
