@@ -164,3 +164,32 @@ export type FocusDropInput = {
 
 export const shouldDropFocus = (input: FocusDropInput): boolean =>
   input.wasKeyboardUp && !input.keyboardUp && input.activeEditableInside
+
+/**
+ * 帧高度要写成的内联值。
+ *
+ * 为什么单列成纯函数：0.4.25 在这里犯过一次错——`innerHeight` 读数坏掉（0 / NaN）时仍写 `0px`，
+ * 整帧塌成 0、整屏空白。规矩只有一条：**读数不可信时返回空串**（清掉内联值、退回 CSS 兜底），
+ * 绝不把 0 或 NaN 写进样式。
+ */
+export const frameHeightStyle = (height: number): string => {
+  if (!Number.isFinite(height)) {
+    return ''
+  }
+  // 判护栏要看取整之后的值：0.4px 取整成 0，写进样式同样是把帧压没
+  const rounded = Math.round(height)
+  return rounded > 0 ? `${rounded}px` : ''
+}
+
+/**
+ * 标定标记在帧内的纵坐标。
+ *
+ * 标记要落在**视觉视口**左上角，而帧自己可能已经被钉在 `top = offsetTop` 上。
+ * 0.4.25 就是忘了扣这一层，标记落到两倍偏移处，命中测试必然失败，
+ * 真机上一旦平移就会把可信的偏移误判成不可信。
+ */
+export const markerOffsetInFrame = (offsetTop: number, frameTop: number): number => {
+  const offset = Number.isFinite(offsetTop) ? offsetTop : 0
+  const base = Number.isFinite(frameTop) ? frameTop : 0
+  return Math.max(0, Math.round(offset - base))
+}

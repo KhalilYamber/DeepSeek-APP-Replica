@@ -13,8 +13,10 @@ import { test } from 'node:test'
 
 import {
   decideCalibration,
+  frameHeightStyle,
   isKeyboardUp,
   keyboardInset,
+  markerOffsetInFrame,
   resolveViewport,
   shouldDropFocus,
 } from '../src/app/viewport/geom.ts'
@@ -164,6 +166,35 @@ test('属性：只有「键盘从开到关 + 焦点在本帧可编辑元素上�
       assert.equal(wasKeyboardUp && !keyboardUp, true)
       assert.equal(activeEditableInside, true)
     }
+  }
+})
+
+test('属性：帧高度样式绝不写成 0 或 NaN（0.4.25 那次塌屏）', () => {
+  for (let i = 0; i < CASES; i++) {
+    const height = pick([NaN, 0, -1, -100, Infinity, -Infinity, 1, 415.6, 740, 0.4, 0.5])
+    const style = frameHeightStyle(height)
+    assert.ok(style === '' || /^\d+px$/.test(style), `样式非法: ${style}`)
+    assert.notEqual(style, '0px', '读数坏掉时绝不能把帧压成 0')
+    assert.equal(style.includes('NaN'), false)
+    if (style !== '') {
+      assert.ok(Number.parseInt(style, 10) > 0, `写进去的高度必须大于 0: ${style}`)
+      assert.equal(style, `${Math.round(height)}px`)
+    } else {
+      // 只有「不可用」或「取整后为 0」才允许清空
+      assert.ok(!Number.isFinite(height) || Math.round(height) <= 0, String(height))
+    }
+  }
+})
+
+test('属性：标定标记落在视觉视口左上角（0.4.25 那次坐标翻倍）', () => {
+  for (let i = 0; i < CASES; i++) {
+    const offsetTop = int(-200, 800)
+    const frameTop = int(-200, 800)
+    const top = markerOffsetInFrame(offsetTop, frameTop)
+    assert.ok(Number.isInteger(top) && top >= 0, `标记偏移非法: ${top}`)
+    // 标记在视觉视口里的纵坐标 = 帧的位置 + 帧内偏移；它必须等于「两者较大的那个」，
+    // 也就是说：帧已经上移时标记不该跟着再移一次
+    assert.equal(frameTop + top, Math.max(offsetTop, frameTop))
   }
 })
 

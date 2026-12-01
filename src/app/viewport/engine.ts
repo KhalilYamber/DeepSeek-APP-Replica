@@ -1,8 +1,10 @@
 import {
   decideCalibration,
+  frameHeightStyle,
   isKeyboardUp,
   KEYBOARD_MIN_INSET,
   keyboardInset,
+  markerOffsetInFrame,
   resolveViewport,
   shouldDropFocus,
 } from './geom.js'
@@ -70,29 +72,18 @@ const setStyle = (name: string, value: string) => {
  * 写 0 等于把整帧压没，整屏空白；清掉之后至少还能退回 CSS 的兜底高度。
  */
 const writeFrame = (height: number, top: number, lift: number) => {
-  if (!Number.isFinite(height) || height <= 0) {
-    setStyle('height', '')
-    setStyle('--app-viewport-height', '')
-  } else {
-    setStyle('height', `${Math.round(height)}px`)
-    setStyle('--app-viewport-height', `${Math.round(height)}px`)
-  }
+  const heightStyle = frameHeightStyle(height)
+  setStyle('height', heightStyle)
+  setStyle('--app-viewport-height', heightStyle)
   setStyle('--kb-inset', lift > 0 ? `${Math.round(lift)}px` : '0px')
   if (frame) {
     frame.style.top = Number.isFinite(top) ? `${Math.round(top)}px` : '0px'
   }
 }
 
-/**
- * 标记要摆在「按上报偏移应当出现的位置」——注意是**视觉视口**的左上角。
- *
- * 帧自己可能已经被钉在 `top = offsetTop` 上，这时标记在帧内的偏移应当是 0，
- * 否则它会落到两倍偏移的位置，命中测试必然失败，整台设备被误判成「偏移不可信」。
- */
-const markerTopInside = (offsetTop: number): number => {
-  const frameTop = frame ? Number.parseFloat(frame.style.top) || 0 : 0
-  return Math.max(0, Math.round(offsetTop - frameTop))
-}
+/** 标记要摆在「按上报偏移应当出现的位置」——注意是**视觉视口**的左上角，要扣掉帧自身的 top */
+const markerTopInside = (offsetTop: number): number =>
+  markerOffsetInFrame(offsetTop, frame ? Number.parseFloat(frame.style.top) || 0 : 0)
 
 /**
  * 标记摆在「按上报偏移应当出现的位置」，用左上角那一格去点它。
