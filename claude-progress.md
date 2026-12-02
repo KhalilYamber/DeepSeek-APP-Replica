@@ -1073,3 +1073,5 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 已知风险：若真机仍收键盘，诊断面板的 `keyboard` / `focus` 记录会指出是引擎主动失焦、浏览器失焦，还是系统边到边遮挡；下一轮按记录处理，不再猜。
 - 下一步：作者在 0.4.30 APK 上复验键盘、卡片与设置导航。
 
+- 2026-12-02 验收包（未发版）：`release/DS-Echo-0.4.30-20261202-debug.apk`（**10,460,317 字节**，SHA256 `89BFC963E956B2FE9F00521076A813741FD9150E524A58C6799A1F9AD44DD3D2`，versionCode **430** / versionName **0.4.30**）。包内 `assets/public/static/js/main.038ceb67.js` 与 `dist` 同名文件 SHA256 一致（`89A4A680…3870E`）；`cap sync` 认出 6 个插件；未推 tag、未发 Release。
+
