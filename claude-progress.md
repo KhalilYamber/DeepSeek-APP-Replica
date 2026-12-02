@@ -1075,3 +1075,5 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 
 - 2026-12-02 验收包（未发版）：`release/DS-Echo-0.4.30-20261202-debug.apk`（**10,460,317 字节**，SHA256 `89BFC963E956B2FE9F00521076A813741FD9150E524A58C6799A1F9AD44DD3D2`，versionCode **430** / versionName **0.4.30**）。包内 `assets/public/static/js/main.038ceb67.js` 与 `dist` 同名文件 SHA256 一致（`89A4A680…3870E`）；`cap sync` 认出 6 个插件；未推 tag、未发 Release。
 
+- 2026-12-02 复审与重打包（作者要求「解开 APK、debug、每个 bug 一条属性测试、重新打包」）：包内核对——11 个 dex、`assets/public` 含 `LICENSE` / `LICENSE-upstream` / `NOTICE`、`capacitor.plugins.json` 6 个插件、Manifest 的 `adjustResize` 与三项权限都在、`sk-` 扫描无命中、包内 main.js 与 dist 哈希一致；产品代码复审 **0 处需改**，补三条静态守卫属性测试（卡片不得走 maxHeight 分支 / 设置不得有独立模型页 / 手动聚焦只判 Apple 触屏），`regressions.property.test.ts` 22 条、全量 **313 条**；重打包得到与上一包**字节一致**的 APK（10,460,317 字节，SHA256 `89BF…DD3D2`），说明本轮只动了测试与文档。
+
