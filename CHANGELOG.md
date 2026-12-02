@@ -4,6 +4,16 @@
 
 ## [未发布]
 
+### 修复 — 复审修掉三处（续写丢思考 / 芯片卡占位 / 换 Key 复用旧清单）
+
+- **续写丢思考**：导入的旧回复只有 `thinking` 布尔值、没有 `effort`。用户在会话里把思考切到「关闭」后点「继续生成」，原逻辑拿「会话当前选择」当档位，一条开着思考的旧回复被续成关闭。改成 `continuationEffort(previous, current)`：原回复记了档位照旧用，只有布尔值时按「开→高、关→关」还原，两者都没有才用当前选择。
+- **芯片卡在加载占位**：会话里记着一个清单里没有的模型 id（换过 Key、或模型下线）时，芯片一直显示「正在获取模型清单…」，而清单其实早就到了。改成 `modelLabel(model, id)`：有 name 用 name，没有就退回 id 本身。
+- **换 Key 复用旧清单**：模型清单缓存只有一份、不区分 Key，换一把 Key 后 24 小时内仍拿旧账号的模型发请求。缓存加 `keyId`（Key 的 FNV-1a 短指纹，不可逆、不另存 Key），`ensureModels` 只在 Key 一致且未过期时才跳过重拉。
+- **测试**：`test/model-prefs.property.test.ts` 9 条（固定种子、每条 300 组）——续写原档位必沿用、旧布尔开关按迁移口径还原（含「当前关闭也必须是高」这个 bug 形状）、无记录才用当前值、结果恒为四档之一、Key 指纹稳定且换 Key 换指纹、模型名永不显示空；另加两条源码接线守卫（`continueReply` 必须走 `continuationEffort`、芯片必须走 `modelLabel`、`ensureModels` 必须比对 `keyId`）。
+- **探针**：`_probe/model-picker.mjs` 补五条——清单里没有该 id 时芯片显示 id、不卡加载占位、换 Key 后重新拉清单；另加一条端到端的「续写」场景（种一条只有 `thinking:true` 的旧回复、会话档位设成「关闭」、真点一次「继续生成」），断言请求体是 `thinking.type=enabled` + `output_config.effort=high` → **34/34**。**变异验证**：把 `continueReply` 改回「直接用会话当前档位」后同一条探针变 **32/34、退出码 1**（报 `{"type":"disabled"}`），改回即回到 34/34。
+- **顺手修证据资产**：`_probe/usage-bar.mjs` 还在种旧的 `chat-demo:context-window` 缓存，状态栏改读模型清单后它只剩 6/8；改成种 `chat-demo:model-list` 后回到 **8/8**。
+- **复查过但不算 bug（0 改动）**：`db.saveSessionPrefs` 与流式落盘的并发（IndexedDB 事务串行，不会丢消息）；`draftPrefs` 在发送失败时是否被清（清空发生在建会话之后，失败路径还没走到）；导入归档没有 `prefs`（逐字段回落已覆盖）；一批附件里混有图片与文件时整体拦截（与卡片「当前模型不收图片」口径一致）；设置里换默认模型后旧档位的显示（UI 与请求都显示/发送夹过的值）。
+
 ### 新增 — 模型选择与推理档位（网页版与 APK 共用）
 
 - 输入框左下角原来的「深度思考」开关换成「模型 · 档位」芯片，点开是这一轮的选择。模型清单来自 `GET /models`（名称、上下文窗口、单次输出上限、输入模态、支持档位），不再写死两个模型，也不让用户手输模型名；拉不到时回退到内置的 deepseek-flash / deepseek-v4-pro 两项，24 小时缓存一份。
@@ -15,7 +25,7 @@
 
 ### 说明 — 本轮（0.4.29，未发版）
 
-- 验证：`pnpm type` / `pnpm lint`（0 警告 0 错误，173 文件）/ `pnpm test`（**299 条**）/ `pnpm build` 全绿；`node tools/scan-compat.mjs` → error 0 / hint 1 / info 9 / 豁免 0；`_probe/model-picker.mjs` **26/26**（390×844 触摸档）；`_probe/model-settings.mjs` **44/44**（1280×800 21 条 + 390×844 23 条）。
+- 验证：`pnpm type` / `pnpm lint`（0 警告 0 错误，173 文件）/ `pnpm test`（**308 条**）/ `pnpm build` 全绿；`node tools/scan-compat.mjs` → error 0 / hint 1 / info 9 / 豁免 0；`_probe/model-picker.mjs` **34/34**（390×844 触摸档）；`_probe/model-settings.mjs` **44/44**（1280×800 21 条 + 390×844 23 条）；`_probe/usage-bar.mjs` **8/8**（同步到模型清单缓存）。
 - 导出格式没动：`EXPORT_FORMAT_VERSION` 仍是 3，zip 结构与字段一字未改。新增的 `Session.prefs` 与 `AssistantMessage.effort` 都是本地字段，`toSessionFile` 逐字段构造，进不了归档；`test/history-format.test.ts` 5 条把「版本号 + 三层键集合 + 新字段不得出现」钉住。
 - 设置结构迁移：`chat-demo:effort` 取代旧的布尔键 `chat-demo:thinking`（开→高、关→关闭），旧键先留一版方便回滚；旧的 `chat-demo:model` 原样作为默认模型。
 - 未验：真实 `/models` 响应里的 `effort.supported_levels` 与 `output_config.effort` 在服务端的实际行为只按文档实现，没对真接口跑过；芯片截断、卡片在真机上的位置、以及 APK 里相册/粘贴两条入口的 toast 时序也只能真机看。

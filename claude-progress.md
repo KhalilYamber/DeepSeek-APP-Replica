@@ -1033,3 +1033,24 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
   - `ModelPicker` 的「恢复默认」回到的是「默认模型 + 该模型记住的档位」，不是「默认模型 + 全局默认档」；这是三层回落的直接结果，符合设计，但用户第一次看到可能以为没清干净（卡片提示里已写「跟随默认（模型 · 档）」）
 - 下一步最佳动作：拿真实 API Key 在设置里刷新一次清单，确认 `effort` 字段的实际形状；若真实接口不返回 `effort`，所有模型都会退化成「仅关闭」，届时要么改判据（缺字段不等于不支持），要么按接口文档加白名单。真机验芯片截断与卡片位置；这一版**没有打 APK、没有推 tag、没有发 Release**。
 
+### Session 045
+
+- 日期：2026-12-02（复审 Session 044）
+- 本轮目标：只复审、只修真 bug，允许 0 改动；修过的每个 bug 都要变成属性测试
+- 复审结论：**3 个真 bug**，其余 6 处复查后判为非 bug（不改）：
+  - **真 bug 1：续写旧回复会丢掉思考。** 导入的旧回复只有 `thinking` 布尔值、没有 `effort`；用户在会话里把思考切到「关闭」后点「继续生成」，原实现用「会话当前选择」当档位，一条开着思考的旧回复被续成关闭。改法：新增纯函数 `continuationEffort(previous, current)`（原回复有 effort 就沿用；只有布尔值时按「开→高、关→关」还原；两者都没有才用当前选择），`continueReply` 改为走它。
+  - **真 bug 2：芯片卡在「正在获取模型清单…」。** 会话里记着一个清单里没有的模型 id（换过 Key、模型下线）时，`modelName(current)` 取不到值，芯片永远显示加载占位。改法：新增 `modelLabel(model, id)`（有 name 用 name，没有退回 id），芯片改用它。
+  - **真 bug 3：换 API Key 后复用旧账号的模型清单。** 缓存只有一份、不看 Key，24 小时内换 Key 也不会重拉，会拿旧账号的模型发请求。改法：缓存与状态加 `keyId`（Key 的 FNV-1a 32 位短指纹，不可逆、不另存 Key），`ensureModels` 只在「Key 一致且未过期」时跳过重拉。
+  - **判为非 bug（0 改动）**：① `db.saveSessionPrefs` 与流式落盘的并发——IndexedDB 事务串行，且缓存先更新，不会丢消息；② `draftPrefs` 会不会在发送失败时被清——清空发生在建会话之后，失败路径还没走到；③ 导入归档没有 `prefs`——`effectivePrefs` 逐字段回落已覆盖；④ 一批附件混有图片与文件时整体拦截——与卡片「当前模型不收图片」口径一致，非静默丢弃（有 toast）；⑤ 设置里换默认模型后旧档位的显示——UI 与请求都显示/发送夹过的值；⑥ 图片入口在会话尚未加载完成时用默认模型判断——窗口极短，不修。
+- 本轮验证：
+  - `test/model-prefs.property.test.ts` **9 条**（固定种子，每条 300 组）：续写原档位必沿用；旧布尔开关按迁移口径还原（含「当前关闭也必须续成高」这个 bug 形状）；无记录才用当前值；结果恒为四档之一；Key 指纹稳定/换 Key 换指纹/读不出原文；模型名永不显示空。另加两条源码接线守卫——`continueReply` 必须走 `continuationEffort`、芯片必须走 `modelLabel`、`ensureModels` 必须比对 `keyId`，防止以后改回去。
+  - `pnpm type` 通过；`pnpm lint` 0 警告 0 错误（173 文件）；`pnpm test` **308 条全过**；`pnpm build` 通过；`scan-compat` error 0 / hint 1 / info 9 / 豁免 0
+  - `_probe/model-picker.mjs` **34/34**（新增五条：清单里没有该 id 时芯片显示 id；不卡加载占位；换 Key 后重新拉清单；端到端续写——种一条只有 `thinking:true` 的旧回复、会话档位设成「关闭」、真点一次「继续生成」，断言请求体为 `thinking.type=enabled` + `output_config.effort=high`）
+  - **变异验证**：把 `continueReply` 改回「直接用会话当前档位」→ 同一条探针 **32/34、退出码 1**（报 `{"type":"disabled"}`）→ 改回即 34/34
+  - `_probe/model-settings.mjs` **44/44**；`_probe/usage-bar.mjs` **8/8**（同步证据资产，见下）；`_probe/personalize.mjs` **9/9**
+  - **顺手修的证据资产（不是产品 bug）**：`_probe/usage-bar.mjs` 还在种 `chat-demo:context-window`，而状态栏已改读模型清单，导致它 6/8；改种 `chat-demo:model-list` 后回到 8/8。
+- **未验证（必须记清，不算通过）**：真机与真实 `/models` 仍未验（与上一轮相同）；三条修复都在等价环境（本机 Chrome 157 无头 + CDP 桩）里验过，不等于真机。
+- 已记录证据：`feature_list.json` 的 `model-001`（追加属性测试与探针条目）；`CHANGELOG.md` 的「修复 — 复审修掉三处」
+- 已知风险或未解决问题：`src/services/contextWindow.ts` 仍是死代码（`UsageBar` 已不读它），连同 `test/context-window.test.ts` 建议下一轮单独删；`ModelPicker` 在模型 id 不在清单里时卡片仍按「无档位」渲染（只剩关闭可点），与芯片显示的 id 并排看略矛盾，属未知能力的边角，未动
+- 下一步最佳动作：真机验芯片截断与卡片位置；若接口后续按会话下发模型权限，把清单缓存钥匙从「Key」扩到「Key + 会话」。本轮**没有打 APK、没有推 tag、没有发 Release**。
+

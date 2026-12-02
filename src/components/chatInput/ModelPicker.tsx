@@ -6,6 +6,7 @@ import { resetSessionPrefs, setSessionPrefs, useChatStore } from '../../services
 import {
   clampEffort,
   effectivePrefs,
+  modelLabel,
   pickEffortLevels,
   resolveEffortOnModelSwitch,
 } from '../../services/models/parse.js'
@@ -42,7 +43,8 @@ export const ModelPicker = ({ sessionId }: { sessionId: string | null }) => {
   const prefs = useChatStore((state) =>
     sessionId === null ? state.draftPrefs : state.sessionCache[sessionId]?.prefs
   )
-  const current = models.find((model) => model.id === (prefs?.model ?? defaultModel))
+  const wantedModel = prefs?.model ?? defaultModel
+  const current = models.find((model) => model.id === wantedModel)
   const effective = effectivePrefs(prefs, { model: defaultModel, effort: defaultEffort, effortByModel }, current)
   // 「跟随默认」实际会落到哪一档：默认模型自己记住的档位优先于全局默认
   const followModel = models.find((model) => model.id === defaultModel)
@@ -84,7 +86,7 @@ export const ModelPicker = ({ sessionId }: { sessionId: string | null }) => {
         data-model={effective.model}
         onClick={() => setOpen((value) => !value)}
       >
-        <span className={styles.name}>{modelName(current) || t('modelPickerLoading')}</span>
+        <span className={styles.name}>{modelLabel(current, wantedModel)}</span>
         <span className={styles.effort}>· {t(EFFORT_LABELS[effective.effort])}</span>
       </button>
       {open

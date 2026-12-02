@@ -184,9 +184,11 @@ try {
   })
   await send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/` })
   await waitFor(`document.getElementById('root') && document.getElementById('root').children.length > 0`)
-  // 不填 Key：余额位应显示 --；上下文上限写进缓存，供圆环算百分比
-  await evaluate(`localStorage.setItem('chat-demo:context-window', JSON.stringify({
-    model: 'deepseek-flash', value: 128000, at: Date.now()
+  // 不填 Key：余额位应显示 --；上下文上限来自模型清单缓存（2026-12-02 起状态栏读同一份清单）
+  await evaluate(`localStorage.setItem('chat-demo:model-list', JSON.stringify({
+    keyId: null, at: Date.now(), models: [
+      { id: 'deepseek-flash', name: 'DeepSeek Flash', contextWindow: 128000 }
+    ]
   }))`)
   await evaluate(`(function () {
     var nodes = document.querySelectorAll('button')
@@ -227,7 +229,7 @@ try {
 
   // ---- 阶段 2：网络挂起时，加载态必须收敛，不能永远停在 … ----
   await evaluate(`localStorage.setItem('chat-demo:api-key', 'sk-probe-not-real')`)
-  await evaluate(`localStorage.removeItem('chat-demo:context-window')`)
+  await evaluate(`localStorage.removeItem('chat-demo:model-list')`)
   await send('Fetch.enable', { patterns: [{ urlPattern: '*api.deepseek.com*' }] })
   await send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/` })
   await waitFor(`document.getElementById('root') && document.getElementById('root').children.length > 0`)

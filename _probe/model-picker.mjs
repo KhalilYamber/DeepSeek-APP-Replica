@@ -259,11 +259,13 @@ try {
     screenWidth: 390,
     screenHeight: 844,
   })
-  // 先铺好本机设置：默认模型与默认档位，避免首屏显示内置清单
+  // 先铺好本机设置：默认模型与默认档位，避免首屏显示内置清单。
+  // 只在缺值时写入——后半段要用「重新加载后仍是 ghost-model」验证芯片的兜底。
   await send('Page.addScriptToEvaluateOnNewDocument', {
-    source: `localStorage.setItem('chat-demo:api-key', 'sk-probe-not-real');
-             localStorage.setItem('chat-demo:model', 'probe-alpha');
-             localStorage.setItem('chat-demo:effort', 'high');`,
+    source: `if (!localStorage.getItem('chat-demo:api-key')) localStorage.setItem('chat-demo:api-key', 'sk-probe-not-real');
+             if (!localStorage.getItem('chat-demo:model')) localStorage.setItem('chat-demo:model', 'probe-alpha');
+             if (!localStorage.getItem('chat-demo:effort')) localStorage.setItem('chat-demo:effort', 'high');
+             localStorage.setItem('chat-demo:disclaimer-ack', '1');`,
   })
   await send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/` })
   await waitFor(`document.getElementById('root') && document.getElementById('root').children.length > 0`)
@@ -375,6 +377,112 @@ try {
   check('关闭时请求体不带 output_config', sent2?.output_config === undefined, JSON.stringify(sent2?.output_config))
   check('关闭时 thinking.type 为 disabled', sent2?.thinking?.type === 'disabled', JSON.stringify(sent2?.thinking))
   check('关闭时模型是 probe-plain', sent2?.model === 'probe-plain', String(sent2?.model))
+
+  // ---- I. 会话里记着一个清单里没有的模型 id：芯片要显示 id 本身，不能卡在加载占位 ----
+  await evaluate(`localStorage.setItem('chat-demo:model', 'ghost-model')`)
+  // 同地址导航要等新文档接手，否则读到的还是旧页面的芯片
+  const timeOrigin = await evaluate('performance.timeOrigin')
+  await send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/` })
+  await waitFor(`performance.timeOrigin !== ${timeOrigin}`)
+  await waitFor(`document.getElementById('root') && document.getElementById('root').children.length > 0`)
+  await waitFor(`!!document.querySelector('[data-role="model-chip"]')`)
+  await sleep(500)
+  const chip6 = await chipText()
+  check('清单里没有该 id 时芯片显示 id 本身', chip6.includes('ghost-model'), chip6)
+  check('不会卡在「正在获取模型清单」', !chip6.includes('正在获取'), chip6)
+
+  // ---- J. 换一把 Key：缓存不能跨 Key 复用，必须重拉一次清单 ----
+  const hitsBefore = modelsHits
+  await evaluate(`localStorage.setItem('chat-demo:api-key', 'sk-probe-second')`)
+  const originBeforeKey = await evaluate('performance.timeOrigin')
+  await send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/` })
+  await waitFor(`performance.timeOrigin !== ${originBeforeKey}`)
+  await waitFor(`document.getElementById('root') && document.getElementById('root').children.length > 0`)
+  await sleep(1500)
+  check('换 Key 后清单重新拉取（缓存不跨 Key）', modelsHits > hitsBefore, `${hitsBefore} → ${modelsHits}`)
+
+  // ---- K. 续写一条只有 thinking 布尔值的旧回复：请求体必须仍是开思考 ----
+  // 这条盯的是复审修掉的 bug 1：会话当前选「关闭」时，旧回复的思考不能被续丢。
+  await evaluate(`localStorage.setItem('chat-demo:model', 'probe-text')`)
+  const originContinue = await evaluate('performance.timeOrigin')
+  await send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/` })
+  await waitFor(`performance.timeOrigin !== ${originContinue}`)
+  await waitFor(`document.getElementById('root') && document.getElementById('root').children.length > 0`)
+  const seeded = await evaluate(`new Promise(function (resolve, reject) {
+    var req = indexedDB.open('chat-demo')
+    req.onerror = function () { reject(req.error) }
+    req.onsuccess = function () {
+      var db = req.result
+      var now = Date.now()
+      var tx = db.transaction(['sessions', 'sessionSummaries'], 'readwrite')
+      tx.objectStore('sessions').put({
+        id: 'probe-cont',
+        title: '续写检查',
+        createdAt: now,
+        updatedAt: now,
+        prefs: { model: 'probe-text', effort: 'off' },
+        messages: [
+          { id: 'probe-cont-u', role: 'user', content: '续写检查', files: [], createdAt: now - 2000 },
+          {
+            id: 'probe-cont-a',
+            role: 'assistant',
+            createdAt: now - 1000,
+            model: 'probe-text',
+            thinking: true,
+            prefix: true,
+            status: 'stopped',
+            blocks: [{ type: 'text', text: '旧回答' }]
+          }
+        ]
+      })
+      tx.objectStore('sessionSummaries').put({
+        id: 'probe-cont',
+        title: '续写检查',
+        createdAt: now,
+        updatedAt: now
+      })
+      tx.oncomplete = function () { db.close(); resolve(true) }
+      tx.onerror = function () { reject(tx.error) }
+    }
+  })`)
+  check('塞进一条旧格式的续写会话', seeded === true)
+
+  const originContinue2 = await evaluate('performance.timeOrigin')
+  await send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/` })
+  await waitFor(`performance.timeOrigin !== ${originContinue2}`)
+  await waitFor(`document.getElementById('root') && document.getElementById('root').children.length > 0`)
+  await sleep(400)
+  await evaluate(`(function () {
+    var button = document.querySelector('button[aria-label="打开边栏"]')
+    if (button) { button.click() }
+  })()`)
+  await waitFor(bodyHas('续写检查'))
+  await sleep(500)
+  const opened = await evaluate(`(function () {
+    var nodes = document.querySelectorAll('div')
+    for (var index = 0; index < nodes.length; index++) {
+      if ((nodes[index].textContent || '').trim() === '续写检查') {
+        var rect = nodes[index].getBoundingClientRect()
+        if (rect.width > 10 && rect.height > 10 && rect.x >= 0) {
+          return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) }
+        }
+      }
+    }
+    return null
+  })()`)
+  if (opened) {
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: opened.x, y: opened.y, button: 'left', clickCount: 1 })
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: opened.x, y: opened.y, button: 'left', clickCount: 1 })
+  }
+  check('点开旧会话', Boolean(opened))
+  await waitFor(bodyHas('旧回答'))
+  const requestsBeforeContinue = requests.length
+  await evaluate(clickByText('继续生成'))
+  await sleep(1500)
+  const continued = requests.length > requestsBeforeContinue ? requests.at(-1) : undefined
+  check('续写真的发了请求', Boolean(continued))
+  check('续写保留思考（thinking.type 为 enabled）', continued?.thinking?.type === 'enabled', JSON.stringify(continued?.thinking))
+  check('续写档位按旧开关还原成「高」', continued?.output_config?.effort === 'high', JSON.stringify(continued?.output_config))
 
   const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
   await writeFile(SHOT, Buffer.from(shot.result.data, 'base64'))

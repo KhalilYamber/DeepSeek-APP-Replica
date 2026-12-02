@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { listModels } from '../api/client.js'
+import { keyFingerprint } from './parse.js'
 import { FALLBACK_MODELS, type ModelInfo } from './types.js'
 
 /** 清单的取用状态：loading 只表示这一次请求在飞，不代表手上没有清单 */
@@ -14,13 +15,15 @@ type ModelsState = {
   fetchedAt: number | null
   /** 手上这份清单是否来自接口（含缓存）；false 表示还是内置的兜底清单 */
   loaded: boolean
+  /** 这份清单属于哪把 Key 的指纹；换 Key 后必须重拉，不能拿旧账号的模型去发请求 */
+  keyId: string | null
 }
 
 const CACHE_KEY = 'chat-demo:model-list'
 /** 缓存一天：模型清单与上下文上限不常变，过期后由 ensureModels 去拉一次 */
 const CACHE_TTL = 24 * 60 * 60 * 1000
 
-type CachedList = { models: ModelInfo[]; at: number }
+type CachedList = { models: ModelInfo[]; at: number; keyId: string | null }
 
 const isModelInfo = (value: unknown): boolean => {
   if (typeof value !== 'object' || value === null) {
@@ -40,22 +43,23 @@ const readCache = (): CachedList | null => {
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
       return null
     }
-    const { at, models } = raw as { at?: unknown; models?: unknown }
+    const { at, models, keyId } = raw as { at?: unknown; models?: unknown; keyId?: unknown }
     if (typeof at !== 'number' || !Number.isFinite(at)) {
       return null
     }
     if (!Array.isArray(models) || !models.every(isModelInfo)) {
       return null
     }
-    return { models: models as ModelInfo[], at }
+    // 早期缓存没有 keyId：当作不属于任何 Key，确保换手时一定会重拉
+    return { models: models as ModelInfo[], at, keyId: typeof keyId === 'string' ? keyId : null }
   } catch {
     return null
   }
 }
 
-const writeCache = (models: ModelInfo[], at: number): void => {
+const writeCache = (models: ModelInfo[], at: number, keyId: string): void => {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ at, models }))
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ at, models, keyId }))
   } catch {
     // 存储不可用时只在内存里用，不影响本次会话
   }
@@ -70,6 +74,7 @@ export const useModels = create<ModelsState>(() => ({
   error: null,
   fetchedAt: cached?.at ?? null,
   loaded: cached !== null,
+  keyId: cached?.keyId ?? null,
 }))
 
 /**
@@ -87,8 +92,9 @@ export const refreshModels = async (apiKey: string): Promise<void> => {
       throw new Error('接口没有返回可用的模型清单')
     }
     const fetchedAt = Date.now()
-    writeCache(models, fetchedAt)
-    useModels.setState({ models, status: 'ready', error: null, fetchedAt, loaded: true })
+    const keyId = keyFingerprint(apiKey)
+    writeCache(models, fetchedAt, keyId)
+    useModels.setState({ models, status: 'ready', error: null, fetchedAt, loaded: true, keyId })
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause)
     useModels.setState({ status: 'error', error: message || '模型清单拉取失败' })
@@ -96,16 +102,17 @@ export const refreshModels = async (apiKey: string): Promise<void> => {
 }
 
 /**
- * 挂载与换 Key 时的入口：手上有新鲜的清单就不打扰接口。
+ * 挂载与换 Key 时的入口：同一把 Key 手上有新鲜清单就不打扰接口。
  * 没 Key 时什么都不做，继续用缓存或内置清单。
  */
 export const ensureModels = (apiKey: string | null): void => {
   if (!apiKey || useModels.getState().status === 'loading') {
     return
   }
-  const { loaded, fetchedAt } = useModels.getState()
+  const { loaded, fetchedAt, keyId } = useModels.getState()
   const fresh = fetchedAt !== null && Date.now() - fetchedAt < CACHE_TTL
-  if (loaded && fresh) {
+  // 缓存只对同一把 Key 有效：换 Key 后即便没过期也要重拉，否则会拿旧账号的模型发请求
+  if (loaded && fresh && keyId === keyFingerprint(apiKey)) {
     return
   }
   void refreshModels(apiKey)

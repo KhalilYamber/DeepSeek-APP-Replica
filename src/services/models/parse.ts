@@ -178,12 +178,44 @@ export const effectivePrefs = (
 export const migrateEffort = (thinking: boolean | undefined): EffortMode =>
   thinking ? 'high' : 'off'
 
+/**
+ * 续写时用哪一档：原回复记了档位就照旧；只有旧的布尔开关时按迁移口径还原
+ * （不能拿会话当前的选择去覆盖它——那会把一条开着思考的旧回复续成关闭）；
+ * 两者都没有才是本次选择。
+ */
+export const continuationEffort = (
+  previous: { effort?: EffortLevel; thinking?: boolean },
+  current: EffortMode
+): EffortMode => {
+  if (previous.effort) {
+    return previous.effort
+  }
+  return previous.thinking === undefined ? current : migrateEffort(previous.thinking)
+}
+
 /** 切模型时取该模型记住的档位，没有则用全局默认，最后按新模型夹一次 */
 export const resolveEffortOnModelSwitch = (
   model: ModelInfo | undefined,
   effortByModel: Record<string, EffortMode> | undefined,
   defaultEffort: EffortMode
 ): EffortMode => clampEffort((model && effortByModel?.[model.id]) ?? defaultEffort, model)
+
+/**
+ * API Key 的短指纹（FNV-1a 32 位）：只用来判断缓存属于哪把 Key。
+ * 不可逆，也不必再存一份 Key；换 Key 后清单缓存必须失效，否则会拿旧账号的模型去发请求。
+ */
+export const keyFingerprint = (key: string): string => {
+  let hash = 0x811c9dc5
+  for (let index = 0; index < key.length; index += 1) {
+    hash ^= key.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash.toString(16).padStart(8, '0')
+}
+
+/** 界面上显示的模型名：有 name 用 name，没有就退回 id；清单里查不到也不能显示成空 */
+export const modelLabel = (model: ModelInfo | undefined, id: string): string =>
+  model?.name?.trim() || model?.id || id
 
 /** 接口没给输入模态时不拦图片：拿不到信息不等于不支持 */
 export const acceptsImages = (model: ModelInfo | undefined): boolean =>

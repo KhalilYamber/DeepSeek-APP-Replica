@@ -12,7 +12,12 @@ import { cancelUpload, describeUploadError, uploadAttachment, useUploads } from 
 import { describeParseFailed } from '../imageFormat.js'
 import { requestBalanceRefresh } from '../balanceRefresh.js'
 import { useSettings } from '../settings.js'
-import { clampEffort, effectivePrefs, type EffectivePrefs } from '../models/parse.js'
+import {
+  clampEffort,
+  continuationEffort,
+  effectivePrefs,
+  type EffectivePrefs,
+} from '../models/parse.js'
 import { findModel } from '../models/store.js'
 import type { EffortLevel, EffortMode, SessionPrefs } from '../models/types.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
@@ -134,10 +139,6 @@ export const useChatStore = create<ChatState>(() => ({
 }))
 
 const { getState: get, setState: set } = useChatStore
-
-/** 续写时沿用原回复的档位；没有记录就按会话当前档位补齐，关闭时不写 effort */
-const inheritedEffort = (prefs: EffectivePrefs): EffortLevel | undefined =>
-  prefs.effort === 'off' ? undefined : prefs.effort
 
 const sortSessions = (sessions: SessionSummary[]) =>
   [...sessions].sort((a, b) => b.updatedAt - a.updatedAt)
@@ -922,14 +923,13 @@ export const continueReply = (sessionId: string, messageId: string) => {
   }
   const { search } = useSettings.getState()
   const prefs = sessionPrefsFor(sessionId)
-  const effort =
-    previous.effort ?? (previous.thinking === false ? undefined : inheritedEffort(prefs))
+  // 旧消息只有 thinking 布尔值时，按「开→高」还原，不能拿会话当前选择覆盖
+  const effort = continuationEffort(previous, prefs.effort)
   const reply: AssistantMessage = {
     ...previous,
-    // 未记录请求配置的回复，续写时按会话当前的选择补上。
     model: previous.model ?? prefs.model,
-    thinking: effort !== undefined,
-    effort,
+    thinking: effort !== 'off',
+    effort: effort === 'off' ? undefined : effort,
     search: previous.search ?? search,
     status: 'pending',
     stopReason: undefined,
