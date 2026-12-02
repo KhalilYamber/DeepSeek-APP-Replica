@@ -28,7 +28,7 @@
         "`_probe/keyboard-frame.mjs` **23/23**（本机 Chrome 157 无头，伪造 innerHeight / visualViewport.height）：输入框聚焦 → 只缩视觉视口（740/415）→ 布局视口追平（415/415），`document.activeElement` 仍是 TEXTAREA；iPad 模型（740/415 → 740/740）收键盘后必须变成 BODY",
         "变异验证：去掉 `!layoutResized` 后，「布局视口追平后仍不丢焦点」立刻 FAIL（activeElement 变成 BODY）；改回即 23/23",
         "`test/regressions.property.test.ts` 新增两条：Android 握手序列 (844,844)→(844,430)→(430,430) 不得丢焦点，iPad 序列必须丢；`isAppleTouchDevice` 的 vendor/平台/触摸点判定",
-        "静态门：type / lint（0 警告 0 错误，173 文件）/ test（310 条）/ build / scan-compat（error 0 / hint 1 / info 9）"
+        "静态门：type / lint（0 警告 0 错误，173 文件）/ test（313 条）/ build / scan-compat（error 0 / hint 1 / info 9）；另有三条静态守卫属性测试钉住卡片定位分支、设置导航与 Apple 触屏判定"
       ],
       "evidence": [
         "2026-12-02 作者真机诊断（Android 16 / API 36 / Chrome 156 WebView / 360×787）：点输入框键盘弹出一下又缩回；仓库里唯一主动 blur 在 src/app/viewport/engine.ts",

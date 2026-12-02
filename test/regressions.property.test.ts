@@ -313,3 +313,43 @@ test('属性：输入框与绘图层的样式约束还在（0.4.21 / 0.4.25 那�
   // 触屏不再自动聚焦：脚本聚焦在 iOS 上弹不出键盘，只会把输入框摆进「已聚焦」状态
   assert.match(read('../src/components/chatInput/ChatInput.tsx'), /autoFocus=\{!isMobile && !touchFirst\}/)
 })
+
+test('属性：模型卡片不得走 maxHeight 定位分支（它只右对齐，芯片靠左时卡片会飞出屏幕）', () => {
+  const picker = read('../src/components/chatInput/ModelPicker.tsx')
+  const start = picker.indexOf('useAnchoredPosition')
+  assert.ok(start >= 0, '找不到卡的定位调用')
+  const call = picker.slice(start, picker.indexOf('useDismiss', start))
+  assert.equal(call.includes('maxHeight'), false, 'maxHeight 分支忽略左对齐，会把卡片顶到屏幕外')
+
+  // 限高交给 CSS，且宽度要能被视口收口
+  const css = read('../src/components/chatInput/ModelPicker.module.css')
+  assert.match(css, /\.card\s*\{[^}]*max-width:\s*calc\(100vw - 24px\)/s)
+  assert.match(css, /\.card\s*\{[^}]*max-height:\s*45vh/s)
+
+  // 浮层顶边必须夹在视口里，防止比视口还高时顶边跑出去
+  assert.match(
+    read('../src/components/base/anchored.ts'),
+    /window\.innerHeight - height - VIEWPORT_PADDING/
+  )
+})
+
+test('属性：设置里不再有独立的「模型」页，那一组设置必须挂在「个性化」分支里', () => {
+  assert.equal(read('../src/components/settings/settingsDialogState.ts').includes("'models'"), false)
+  const dialog = read('../src/components/settings/SettingsDialog.tsx')
+  assert.equal(/value:\s*'models'/.test(dialog), false, '导航里不该再有独立的模型页')
+  const from = dialog.indexOf("section === 'personalize'")
+  const to = dialog.indexOf("section === 'provider'")
+  assert.ok(from >= 0 && to > from, '找不到个性化分支')
+  assert.match(dialog.slice(from, to), /<ModelsSetting\s*\/>/, '模型设置必须在个性化里渲染')
+})
+
+test('属性：输入框的手动聚焦只在 Apple 触屏执行，Android 交回原生路径', () => {
+  const input = read('../src/components/chatInput/ChatInput.tsx')
+  const from = input.indexOf('onMouseDown')
+  const to = input.indexOf('onKeyDown', from)
+  assert.ok(from >= 0 && to > from, '找不到 mousedown 处理')
+  assert.match(input.slice(from, to), /isAppleTouch\(\)/, '必须先判 Apple 触屏')
+  // 判定不嗅 UA：iOS 全系浏览器 vendor 都是 Apple
+  assert.match(read('../src/app/viewport.ts'), /navigator\.vendor/)
+})
+

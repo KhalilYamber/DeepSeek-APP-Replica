@@ -11,7 +11,8 @@
 - **模型卡片出界**：芯片在左侧时卡片横向飞到屏幕外。根因是定位调用传了 `maxHeight`，而那条分支只把卡片右边缘对齐芯片、忽略左对齐，卡片 320 宽时左边缘算成负数（实测 `left: -164`）。改法：卡片不再走向 `maxHeight` 分支，改由 CSS 限高（`width: 320px` / `max-width: calc(100vw - 24px)` / `max-height: 45vh`，内部滚动），定位走「按实际尺寸摆放 + 水平收口」；同时给无 `maxHeight` 分支加顶边夹取，防浮层比视口还高时跑出屏幕。
 - **设置里的「模型」页并入「个性化」**：删掉独立导航项与分支，默认模型、默认思考深度移到「个性化」末尾；导航恢复「通用 / 个性化 / 供应商 / 数据管理」。
 - **回归与证据**：`_probe/keyboard-frame.mjs` 新增 Android 握手（布局视口追平后不得丢焦点）与 iPad 收键盘（必须失焦）两条场景，**23/23**；变异验证——去掉 `!layoutResized` 后该条立刻变 **FAIL（activeElement 变成 BODY）**。`_probe/model-picker.mjs` 新增主页与会话页「卡片四边都在视口内」几何断言，**36/36**；变异验证——把 `maxHeight` 参数加回去，两条立刻报 **left: -164.39 / -175.67**。`_probe/model-settings.mjs` 改为「导航四项、没有独立模型页、两行在个性化里」，**46/46**。
-- `pnpm type` / `pnpm lint`（0 警告 0 错误，173 文件）/ `pnpm test`（**310 条**）/ `pnpm build` 全绿；`scan-compat` error 0 / hint 1 / info 9 / 豁免 0；`usage-bar` 8/8、`personalize` 9/9。
+- `pnpm type` / `pnpm lint`（0 警告 0 错误，173 文件）/ `pnpm test`（**313 条**）/ `pnpm build` 全绿；`scan-compat` error 0 / hint 1 / info 9 / 豁免 0；`usage-bar` 8/8、`personalize` 9/9、`ime-enter` 13/13、`draft-persist` 4/4。
+- **补三条静态守卫属性测试**（复审这一轮时加的，防止同类问题改回去）：模型卡片的定位调用不得出现 `maxHeight`（该分支只右对齐、会让卡片飞出屏幕）；设置里不得再有独立的「模型」页、`ModelsSetting` 必须挂在个性化分支；输入框的手动聚焦必须先判 Apple 触屏、且判定不嗅 UA。
 - 版本号 0.4.29 → **0.4.30**；**没推 tag、没发 Release**，只打一个 debug 验收包给作者真机复验。
 - 未验：Android 16 真机上键盘是否真的稳定（本轮只有等价环境与变异证据）、卡片在真机上的观感、以及 iPad 0.4.27 那条验收是否仍然成立（判据只在 `innerHeight` 不变时触发，理论等价）。
 
