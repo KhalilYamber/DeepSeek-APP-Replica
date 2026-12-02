@@ -12,7 +12,7 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 标准启动路径：`./init.ps1`（依赖同步 + 六道门：type / lint / test / build / 产物齐全 / 内核兼容）
 - 标准验证路径：`pnpm test`；完整跑 `./init.ps1`
 - 当前功能账：**68 条**（2026-12-02：model-001 模型清单/四档推理/三层设置；keyboard-002 Android 16 键盘误关；均标 inferred）
-- 未发版的改动：应用内看图 + APK 相册选图（§ Session 042/043）；模型选择与推理档位（§ Session 044）；Android 键盘 / 卡片出界 / 设置并入个性化（§ Session 046）；键盘二轮「宿主压布局视口就不失焦」（§ Session 047）。版本号已提到 0.4.31；APK 只打了验收包，tag 与 Release 都没动
+- 未发版的改动：应用内看图 + APK 相册选图（§ Session 042/043）；模型选择与推理档位（§ Session 044）；Android 键盘 / 卡片出界 / 设置并入个性化（§ Session 046）；键盘二轮「宿主压布局视口就不失焦」（§ Session 047）。版本号已提到 0.4.32；APK 只打了验收包，tag 与 Release 都没动
 - 当前 blocker：无
 - 应用显示名：**DS Echo**（0.4.3 起；仓库名与 `appId` 不变，见 ARCHITECTURE 决策 23）
 - 最近发布：**v0.4.18**（2026-11-22，Latest）——字号四档、头像裁剪、对话背景、设置页分栏、草稿跨刷新保留。Release 含 `DS-Echo-0.4.18-20261121-debug.apk`（6,423,522 字节 / `versionCode 418`），CI run 44910342154 全绿（含 Pages 发布）。**这一版没动数据库**，仍是库 13，可退回 0.4.17
@@ -1098,4 +1098,6 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
   - `pnpm type` / `pnpm lint`（0 警告 0 错误，173 文件）/ `pnpm build` / `scan-compat`（error 0 / hint 1 / info 9）全绿；`ime-enter` 13/13、`draft-persist` 4/4
 - 交付：`release/DS-Echo-0.4.31-20261202-debug.apk`（**10,460,481 字节**，SHA256 `D6D19106306BAC8221C6F9173435DF2D88DBCCFAAF4637861F3549641B9A85A1`，versionCode **431** / versionName **0.4.31**）；同一份已复制到作者指定成果目录 `D:\桌面_DeskBox\AI产出文件、其他相关\DeepSeek复刻\`（只放 APK，其余材料留在仓库）。包内 `assets/public/static/js/main.1972a97d.js` 与 dist 同名文件哈希一致（`D6F66C26…E601B`）。未推 tag、未发 Release
 - **未验证**：Android 16 真机键盘是否稳定（仍只有等价环境与变异证据）。若仍收键盘且诊断面板没有「主动失焦」，即可判定不是网页层 blur，下一步转 WebView/IME 与边到边 insets
+
+- 2026-12-02 复审（作者要求「debug + 每个 bug 一条属性测试 + 重新打包」）：产品行为复审 **0 处需改**；发现并修掉一处诊断缺陷——「主动失焦」日志里的 `hostResizes` 字段恒为「否」（该分支只在它为假时进入），删掉以免误导下一轮；补一条静态守卫属性测试（引擎必须调用 `resizesLayoutForKeyboard` 并把 `hostResizesLayout` 传进 `shouldDropFocus`，探针必须保留收敛场景）。重打 **0.4.32**：`DS-Echo-0.4.32-20261202-debug.apk`（10,460,481 字节，SHA256 `CE8DE3C86B451DA066EC3DE68D2BC1AB143D931FCB86FC8C6834D07457B84135`，versionCode 432），已复制到成果目录；包内 main.598e0c25.js 与 dist 哈希一致。测试 315 条、探针 26/26、type/lint/build/scan 全绿。
 

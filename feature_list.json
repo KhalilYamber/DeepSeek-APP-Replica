@@ -27,8 +27,8 @@
       "verification": [
         "`_probe/keyboard-frame.mjs` **26/26**（本机 Chrome 157 无头，伪造 innerHeight / visualViewport.height）：iPad 模型（740/415 → 740/740）收键盘后必须变成 BODY；Android 握手（740/740 → 740/415 → 415/415）不得丢焦点；**Android 收敛帧**（740/740 → 415/222 → 415/416，复现 0.4.30 真机日志形状）不得丢焦点",
         "变异验证：去掉 `!hostResizesLayout` 后，「视觉视口收敛后不丢焦点（Android 收敛帧）」立刻 FAIL（activeElement 变成 BODY）；改回即 26/26",
-        "`test/regressions.property.test.ts` **23 条**：新增 `resizesLayoutForKeyboard` 属性（只有键盘参与且布局视口一次压矮 ≥120px 才为真）、`hostResizesLayout` 为真时永不丢焦点的属性，以及 0.4.30 收敛序列的回归；全量 **314 条**",
-        "静态门：type / lint（0 警告 0 错误，173 文件）/ test（314 条）/ build / scan-compat（error 0 / hint 1 / info 9）；`ime-enter` 13/13、`draft-persist` 4/4"
+        "`test/regressions.property.test.ts` **24 条**：新增 `resizesLayoutForKeyboard` 属性（只有键盘参与且布局视口一次压矮 ≥120px 才为真）、`hostResizesLayout` 为真时永不丢焦点的属性、0.4.30 收敛序列的回归，以及「引擎必须真的把宿主判定接进 shouldDropFocus」的静态守卫；全量 **315 条**",
+        "静态门：type / lint（0 警告 0 错误，173 文件）/ test（315 条）/ build / scan-compat（error 0 / hint 1 / info 9）；`ime-enter` 13/13、`draft-persist` 4/4"
       ],
       "evidence": [
         "2026-12-02 作者真机诊断（Android 16 / API 36 / Chrome 156 WebView / 360×787）：点输入框键盘弹出一下又缩回；仓库里唯一主动 blur 在 src/app/viewport/engine.ts",
