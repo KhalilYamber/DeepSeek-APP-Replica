@@ -373,4 +373,12 @@ test('属性：输入框的手动聚焦只在 Apple 触屏执行，Android 交�
   // 判定不嗅 UA：iOS 全系浏览器 vendor 都是 Apple
   assert.match(read('../src/app/viewport.ts'), /navigator\.vendor/)
 })
+test('属性：引擎必须把「宿主会压布局视口」接进失焦判定（不许只写纯函数不接线）', () => {
+  const engine = read('../src/app/viewport/engine.ts')
+  assert.match(engine, /resizesLayoutForKeyboard\(\{/, '导入纯函数并调用')
+  const call = engine.slice(engine.indexOf('shouldDropFocus({'))
+  assert.match(call.slice(0, 200), /hostResizesLayout,/, '把学到的宿主性格传进判定')
+  // 探针必须保留 0.4.30 日志形状的收敛场景
+  assert.match(read('../_probe/keyboard-frame.mjs'), /视觉视口收敛后不丢焦点/)
+})
 

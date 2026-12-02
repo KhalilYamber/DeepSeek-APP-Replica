@@ -200,7 +200,7 @@ export const apply = () => {
       'keyboard',
       `主动失焦 inner=${Math.round(reading.innerHeight)} visual=${Math.round(
         reading.visualHeight ?? 0
-      )} hostResizes=${hostResizesLayout ? '是' : '否'} hasFocus=${document.hasFocus()}`
+      )} hasFocus=${document.hasFocus()}`
     )
     active?.blur()
   }
