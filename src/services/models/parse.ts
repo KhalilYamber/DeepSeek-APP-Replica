@@ -214,6 +214,9 @@ export const keyFingerprint = (key: string): string => {
 }
 
 /** 界面上显示的模型名：有 name 用 name，没有就退回 id；清单里查不到也不能显示成空 */
+/** 胶囊是否显示选中态：只看生效档位，关闭不亮，低 / 高 / 最高都亮 */
+export const effortChipActive = (effort: EffortMode): boolean => effort !== 'off'
+
 export const modelLabel = (model: ModelInfo | undefined, id: string): string =>
   model?.name?.trim() || model?.id || id
 

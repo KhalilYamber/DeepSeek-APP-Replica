@@ -5,6 +5,7 @@ import { useTranslate, type TranslationKey } from '../../i18n/index.js'
 import { resetSessionPrefs, setSessionPrefs, useChatStore } from '../../services/chat/store.js'
 import {
   clampEffort,
+  effortChipActive,
   effectivePrefs,
   modelLabel,
   pickEffortLevels,
@@ -54,6 +55,7 @@ export const ModelPicker = ({ sessionId }: { sessionId: string | null }) => {
   )
   const levels = pickEffortLevels(current)
   const overridden = Boolean(prefs?.model || prefs?.effort)
+  const active = effortChipActive(effective.effort)
   const close = () => setOpen(false)
   // 输入区在屏幕底部，优先向上展开。高度上限交给 CSS，定位走按实际尺寸摆放 + 水平收口的分支
   const { anchorRef, floatingRef, position } = useAnchoredPosition<HTMLButtonElement, HTMLDivElement>(
@@ -78,12 +80,13 @@ export const ModelPicker = ({ sessionId }: { sessionId: string | null }) => {
       <button
         ref={anchorRef}
         type="button"
-        className={styles.chip}
+        className={clsx(styles.chip, active && styles.selected)}
         aria-label={t('modelChipLabel')}
         aria-haspopup="dialog"
         aria-expanded={open}
         data-role="model-chip"
         data-model={effective.model}
+        data-effort={effective.effort}
         onClick={() => setOpen((value) => !value)}
       >
         <span className={styles.name}>{modelLabel(current, wantedModel)}</span>

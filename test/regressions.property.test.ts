@@ -382,3 +382,18 @@ test('属性：引擎必须把「宿主会压布局视口」接进失焦判定�
   assert.match(read('../_probe/keyboard-frame.mjs'), /视觉视口收敛后不丢焦点/)
 })
 
+test('属性：模型胶囊按生效档位挂选中态，且颜色复用搜索按钮那组 token', () => {
+  const picker = read('../src/components/chatInput/ModelPicker.tsx')
+  assert.match(picker, /effortChipActive\(effective\.effort\)/, '胶囊必须看生效档位')
+  assert.match(picker, /clsx\(styles\.chip, active && styles\.selected\)/, '选中态挂在胶囊上')
+  assert.match(picker, /data-effort=\{effective\.effort\}/, '探针要能读到生效档位')
+  const css = read('../src/components/chatInput/ModelPicker.module.css')
+  for (const token of [
+    'button-ghost-active-fill',
+    'brand-text',
+    'button-ghost-active-border',
+  ]) {
+    assert.ok(css.includes(token), `缺 ${token}：胶囊会与联网搜索选中态不一致`)
+  }
+})
+

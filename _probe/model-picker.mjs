@@ -197,6 +197,36 @@ const check = (name, ok, detail = '') => {
 const bodyHas = (text) => `(document.body.textContent || '').indexOf(${JSON.stringify(text)}) >= 0`
 const chipText = () =>
   evaluate(`(document.querySelector('[data-role="model-chip"]') || {}).textContent || ''`)
+/** 胶囊的生效档位与计算样式；用于高亮断言 */
+const chipState = () =>
+  evaluate(`(function () {
+    var el = document.querySelector('[data-role="model-chip"]')
+    if (!el) return null
+    var s = getComputedStyle(el)
+    return {
+      effort: el.getAttribute('data-effort'),
+      background: s.backgroundColor,
+      color: s.color,
+      border: s.borderTopColor
+    }
+  })()`)
+/** 联网搜索按钮的选中态样式（同一组 token 的参照物） */
+const searchState = () =>
+  evaluate(`(function () {
+    var el = document.querySelector('button[class*="toggle"][aria-pressed]')
+    if (!el) return null
+    var s = getComputedStyle(el)
+    return { pressed: el.getAttribute('aria-pressed'), background: s.backgroundColor, color: s.color, border: s.borderTopColor }
+  })()`)
+const toggleSearch = async () => {
+  await evaluate(`(function () {
+    var el = document.querySelector('button[class*="toggle"][aria-pressed]')
+    if (!el) return false
+    el.click()
+    return true
+  })()`)
+  await sleep(250)
+}
 /** 模型卡片的盒子与视口尺寸；卡片不在时为 null */
 const cardBox = () =>
   evaluate(`(function () {
@@ -305,6 +335,24 @@ try {
   check('芯片显示默认模型与默认档', chip0.includes('Probe Alpha') && chip0.includes('高'), chip0)
   check('/models 至少被请求过一次', modelsHits >= 1, String(modelsHits))
 
+  // 主页默认档是高：胶囊应带高亮，且与联网搜索选中态用同一组颜色
+  const homeChip = await chipState()
+  check('主页：高档胶囊带 data-effort=high', homeChip?.effort === 'high', JSON.stringify(homeChip))
+  check('主页：高档胶囊底色不是透明', homeChip?.background !== 'rgba(0, 0, 0, 0)', homeChip?.background)
+  const activeBg = homeChip?.background
+  await toggleSearch()
+  const searchOn = await searchState()
+  check(
+    '胶囊高亮与联网搜索选中态同色（底 / 字 / 边）',
+    Boolean(searchOn) &&
+      searchOn.pressed === 'true' &&
+      homeChip.background === searchOn.background &&
+      homeChip.color === searchOn.color &&
+      homeChip.border === searchOn.border,
+    JSON.stringify({ chip: homeChip, search: searchOn })
+  )
+  await toggleSearch()
+
   // ---- B. 卡片：只列支持的档 ----
   check('点开模型卡片', (await openPicker()) >= 0)
   // 芯片靠左、卡片固定 320 宽：定位把右边缘对齐芯片时左边缘会算成负数，整块飞出屏幕左侧
@@ -342,6 +390,14 @@ try {
   await closePicker()
   const chip2 = await chipText()
   check('芯片显示最高档', chip2.includes('最高'), chip2)
+  const maxChip = await chipState()
+  check(
+    '「最高」档胶囊仍高亮（同色）',
+    maxChip?.effort === 'max' && maxChip.background === activeBg,
+    JSON.stringify(maxChip)
+  )
+  const shotActive = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
+  await writeFile(join(REPO, 'screenshots', 'model-chip-active.png'), Buffer.from(shotActive.result.data, 'base64'))
   check(
     '每个模型各记一份：probe-alpha 记为 max',
     (await evaluate(
@@ -377,6 +433,12 @@ try {
   // ---- G. 会话建立后选择仍在；恢复默认回到设置值 ----
   const chip3 = await chipText()
   check('新会话继承了首条消息前的选择', chip3.includes('Probe Text') && chip3.includes('高'), chip3)
+  const sessionChip = await chipState()
+  check(
+    '会话页：高档胶囊同样高亮',
+    sessionChip?.effort === 'high' && sessionChip.background === activeBg,
+    JSON.stringify(sessionChip)
+  )
   await openPicker()
   // 会话页的芯片位置与主页不同（多了会话标题栏），定位照样要整块落在视口内
   await sleep(200)
@@ -405,6 +467,14 @@ try {
   await closePicker()
   const chip5 = await chipText()
   check('芯片显示关闭', chip5.includes('关闭'), chip5)
+  const offChip = await chipState()
+  check(
+    '关闭时胶囊不高亮（off + 透明底）',
+    offChip?.effort === 'off' && offChip.background === 'rgba(0, 0, 0, 0)',
+    JSON.stringify(offChip)
+  )
+  const shotOff = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
+  await writeFile(join(REPO, 'screenshots', 'model-chip-off.png'), Buffer.from(shotOff.result.data, 'base64'))
   await sendMessage('探针：关闭思考发送')
   await sleep(1200)
   const sent2 = requests.at(-1)

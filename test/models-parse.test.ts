@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import {
   acceptsImages,
   clampEffort,
+  effortChipActive,
   effectivePrefs,
   migrateEffort,
   normalizeLevel,
@@ -295,6 +296,12 @@ test('resolveEffortOnModelSwitch：最后的夹取按新模型来', () => {
   assert.equal(resolveEffortOnModelSwitch(narrow, { narrow: 'max' }, 'low'), 'high')
   assert.equal(resolveEffortOnModelSwitch({ id: 'plain' }, { plain: 'max' }, 'max'), 'off')
   assert.equal(resolveEffortOnModelSwitch(undefined, undefined, 'max'), 'off')
+})
+
+test('effortChipActive：只有关闭不亮，低 / 高 / 最高都亮', () => {
+  for (const mode of ['off', 'low', 'high', 'max'] as const) {
+    assert.equal(effortChipActive(mode), mode !== 'off')
+  }
 })
 
 test('acceptsImages：接口没给模态时按支持图片处理', () => {
