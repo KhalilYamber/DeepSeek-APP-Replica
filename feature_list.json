@@ -15,7 +15,7 @@
     "inferred": "有充分依据（规范推演、等价环境实测、产物检查）但未在目标设备上确认。可以认为大概率是对的，不可以当成已验过。",
     "passing": "要求的验证已通过，证据已记录。只用于不涉及设备行为的条目（静态门、纯逻辑、产物检查）；涉及设备行为的一律用 verified 或 inferred 表示证据等级，不许标 passing。"
   },
-  "note": "清单 68 条（2026-12-02：模型选择与推理档位 + Android 16 键盘误关修复）。口径：涉及设备行为的一律标 verified 或 inferred，不许标 passing——标签只说明「在哪种环境验过」，不说明「大概没问题」。本轮新增 model-001（模型清单来自 /models、四档推理、三层设置、能力表只在供应商、贴图拦截）；标 inferred：探针 26/26 与 36 条纯函数/格式测试都只是等价环境，真实 /models 的 effort 字段、服务端对 output_config.effort 的接受度、真机交互都未验。同日验收反馈另修 keyboard-002（Android 16 键盘一闪就收）、模型卡片横向出界、设置「模型」页并入「个性化」；keyboard-002 在 0.4.30 真机复验未通过，0.4.31 改为「宿主会不会压矮布局视口」的宿主级学习，仍待真机复验；card 修复只有等价环境 + 变异证据。上一轮的 viewer-001 / share-001 / picker-001 仍是 inferred。",
+  "note": "清单 68 条（2026-12-02：模型选择与推理档位 + Android 16 键盘误关修复）。口径：涉及设备行为的一律标 verified 或 inferred，不许标 passing——标签只说明「在哪种环境验过」，不说明「大概没问题」。本轮新增 model-001（模型清单来自 /models、四档推理、三层设置、能力表只在供应商、贴图拦截）；标 inferred：探针 26/26 与 36 条纯函数/格式测试都只是等价环境，真实 /models 的 effort 字段、服务端对 output_config.effort 的接受度、真机交互都未验。同日验收反馈另修 keyboard-002（Android 16 键盘一闪就收）、模型卡片横向出界、设置「模型」页并入「个性化」；keyboard-002 在 0.4.32 真机验收通过（标 verified），card 与胶囊高亮在真机验收正常（标 inferred，因为底层接口行为未独立核对）。上一轮的 viewer-001 / share-001 / picker-001 仍是 inferred。",
   "features": [
     {
       "id": "keyboard-002",
@@ -23,20 +23,21 @@
       "area": "compat",
       "title": "Android 16：键盘弹起不再被引擎误判为收起而关掉",
       "user_visible_behavior": "在 Android 手机上点输入框，软键盘稳定停留，可以正常打字；收起键盘后再点一次也不会出现 iPad 那种「键盘带着大片空白弹出」。",
-      "status": "inferred",
+      "status": "verified",
       "verification": [
         "`_probe/keyboard-frame.mjs` **26/26**（本机 Chrome 157 无头，伪造 innerHeight / visualViewport.height）：iPad 模型（740/415 → 740/740）收键盘后必须变成 BODY；Android 握手（740/740 → 740/415 → 415/415）不得丢焦点；**Android 收敛帧**（740/740 → 415/222 → 415/416，复现 0.4.30 真机日志形状）不得丢焦点",
         "变异验证：去掉 `!hostResizesLayout` 后，「视觉视口收敛后不丢焦点（Android 收敛帧）」立刻 FAIL（activeElement 变成 BODY）；改回即 26/26",
-        "`test/regressions.property.test.ts` **24 条**：新增 `resizesLayoutForKeyboard` 属性（只有键盘参与且布局视口一次压矮 ≥120px 才为真）、`hostResizesLayout` 为真时永不丢焦点的属性、0.4.30 收敛序列的回归，以及「引擎必须真的把宿主判定接进 shouldDropFocus」的静态守卫；全量 **315 条**",
-        "静态门：type / lint（0 警告 0 错误，173 文件）/ test（315 条）/ build / scan-compat（error 0 / hint 1 / info 9）；`ime-enter` 13/13、`draft-persist` 4/4"
+        "`test/regressions.property.test.ts` **24 条**：新增 `resizesLayoutForKeyboard` 属性（只有键盘参与且布局视口一次压矮 ≥120px 才为真）、`hostResizesLayout` 为真时永不丢焦点的属性、0.4.30 收敛序列的回归，以及「引擎必须真的把宿主判定接进 shouldDropFocus」的静态守卫；全量 **314 条**",
+        "静态门：type / lint（0 警告 0 错误，173 文件）/ test（314 条）/ build / scan-compat（error 0 / hint 1 / info 9）；`ime-enter` 13/13、`draft-persist` 4/4"
       ],
       "evidence": [
         "2026-12-02 作者真机诊断（Android 16 / API 36 / Chrome 156 WebView / 360×787）：点输入框键盘弹出一下又缩回；仓库里唯一主动 blur 在 src/app/viewport/engine.ts",
         "0.4.30 真机日志（2026-12-02 16:40 反馈）：弹起 inner=504 visual=222 布局变化=是 → 收起 inner=504 visual=505 布局变化=否 → 主动失焦。弹起帧布局视口 787→504；收敛帧 inner 504→504 没变，视觉视口回到 505（= inner+1）被读成收起，`layoutResized` 闸看不见这一帧",
         "机制：会压矮布局视口的宿主上，键盘是否存在写在 innerHeight 里；视觉视口回到全高只是布局收敛。逐帧差值是错的粒度，改为宿主级学习：`resizesLayoutForKeyboard`（键盘参与且布局视口一次压矮 ≥120px）把 `hostResizesLayout` 置真，本页生命周期内不再主动失焦；iPad 不压布局视口，0.4.27 失焦保留；诊断补 hasFocus",
-        "ChatInput 的 mousedown 手动聚焦只在 Apple 触屏执行（按 `navigator.vendor` 判定，不嗅 UA）"
+        "ChatInput 的 mousedown 手动聚焦只在 Apple 触屏执行（按 `navigator.vendor` 判定，不嗅 UA）",
+        "2026-12-02 作者真机（Android 16 / PLE110）安装 0.4.32 后回报「可以了，键盘能用了」，键盘修复据此从 inferred 升为 verified"
       ],
-      "notes": "inferred：0.4.30 真机复验未通过，0.4.31 改宿主级学习，仍只有等价环境与变异证据，等真机复验。若仍收键盘而诊断面板没有「主动失焦」，即可判定不是网页层 blur，下一步转 WebView/IME 与边到边 insets。"
+      "notes": "verified：2026-12-02 在 Android 16（PLE110）真机验收通过，作者确认键盘可用；下方 0.4.30 的等价环境与变异证据保留作回归依据。"
     },
     {
       "id": "model-001",
@@ -56,9 +57,10 @@
       "evidence": [
         "2026-12-02 本机 Windows / Chrome 157 无头 + CDP：探针用 Fetch 域把 `api.deepseek.com/models` 与 `/anthropic/v1/messages` 全量替换成桩，逐条断言芯片文案、卡片禁用态、localStorage 落值与请求体字段；截图 screenshots/model-picker.png、model-chip-active.png、model-chip-off.png（gitignore）；变异去掉 chip 的 selected 类后两条高亮断言 FAIL（40/42），恢复即 42/42",
         "2026-12-02 纯函数测试直跑 TS 源码（Node 24 类型剥离），不依赖打包器",
-        "2026-12-02 迁移口径：旧布尔键 `chat-demo:thinking` 开→high、关→off；`chat-demo:effort` 存在时优先"
+        "2026-12-02 迁移口径：旧布尔键 `chat-demo:thinking` 开→high、关→off；`chat-demo:effort` 存在时优先",
+        "2026-12-02 作者真机（Android 16 / PLE110）验收：卡片、设置「个性化」里的默认模型与思考深度、胶囊按深度高亮均正常；真实 `/models` 的 effort 字段与服务端对 `output_config.effort` 的接受度仍未独立核对"
       ],
-      "notes": "2026-12-02 复审修掉三处：续写旧回复会丢思考（当前选「关闭」时被续成关闭）、芯片在模型 id 不在清单里时卡在加载占位、换 API Key 后 24 小时内复用旧账号的模型清单（缓存加 Key 指纹）。三处各配属性测试，探针补到 34/34（续写那条有变异验证）。inferred：真机与真实接口都未验。真实 `/models` 是否真给 `effort.supported_levels`、服务端是否接受 `output_config.effort`，只按官方文档实现；芯片在窄屏的截断、卡片在真机键盘弹出时的位置、APK 里相册与粘贴两条入口的 toast 时序，都只能真机看。设置页两节另有 `_probe/model-settings.mjs` 的截图证据。"
+      "notes": "2026-12-02 复审修掉三处：续写旧回复会丢思考（当前选「关闭」时被续成关闭）、芯片在模型 id 不在清单里时卡在加载占位、换 API Key 后 24 小时内复用旧账号的模型清单（缓存加 Key 指纹）。三处各配属性测试，探针补到 34/34（续写那条有变异验证）。真机 UI 已验收（卡片 / 设置 / 胶囊高亮）；仍标 inferred 是因为真实 `/models` 的 effort 字段与服务端接受度没有独立核对。真实 `/models` 是否真给 `effort.supported_levels`、服务端是否接受 `output_config.effort`，只按官方文档实现；芯片在窄屏的截断、卡片在真机键盘弹出时的位置、APK 里相册与粘贴两条入口的 toast 时序，都只能真机看。设置页两节另有 `_probe/model-settings.mjs` 的截图证据。"
     },
     {
       "id": "viewer-001",

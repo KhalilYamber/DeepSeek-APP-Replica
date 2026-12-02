@@ -157,7 +157,8 @@ cd android
 | `src/services/markdown/bareTex.ts` | 整段裸 LaTeX 识别（0.4.13） |
 | `src/components/markdown/mathLoading.tsx` | 公式是否在流式中的 Context（0.4.13） |
 | `src/components/session/UsageBar.tsx` | 标题栏下的余额与上下文状态栏（0.4.13） |
-| `src/services/contextUsage.ts` / `balance.ts` / `contextWindow.ts` | 用量合并、余额请求、上下文上限缓存（0.4.13） |
+| `src/services/contextUsage.ts` / `balance.ts` | 用量合并、余额请求；上下文上限改由模型清单解析（0.4.29） |
+| `src/services/models/parse.ts` / `store.ts` | 模型清单解析、四档思考档位回落与清单缓存（0.4.29） |
 
 ### 修改
 

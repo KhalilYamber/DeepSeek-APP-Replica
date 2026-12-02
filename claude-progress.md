@@ -12,11 +12,11 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 标准启动路径：`./init.ps1`（依赖同步 + 六道门：type / lint / test / build / 产物齐全 / 内核兼容）
 - 标准验证路径：`pnpm test`；完整跑 `./init.ps1`
 - 当前功能账：**68 条**（2026-12-02：model-001 模型清单/四档推理/三层设置；keyboard-002 Android 16 键盘误关；均标 inferred）
-- 未发版的改动：应用内看图 + APK 相册选图（§ Session 042/043）；模型选择与推理档位（§ Session 044）；Android 键盘 / 卡片出界 / 设置并入个性化（§ Session 046）；键盘二轮「宿主压布局视口就不失焦」（§ Session 047）；模型胶囊按思考深度高亮（§ Session 048）。版本号已提到 0.4.33；APK 只打了验收包，tag 与 Release 都没动
+- 已发布：**v0.4.33（2026-12-02，Latest）**，并把 0.4.29–0.4.32 的验收包一并归档到 Releases（§ Session 049）。内容：应用内看图 + APK 相册选图（§ 042/043）、模型选择与四档思考（§ 044）、Android 键盘两轮修复与卡片/设置调整（§ 046/047）、模型胶囊高亮（§ 048）
 - 当前 blocker：无
 - 应用显示名：**DS Echo**（0.4.3 起；仓库名与 `appId` 不变，见 ARCHITECTURE 决策 23）
-- 最近发布：**v0.4.18**（2026-11-22，Latest）——字号四档、头像裁剪、对话背景、设置页分栏、草稿跨刷新保留。Release 含 `DS-Echo-0.4.18-20261121-debug.apk`（6,423,522 字节 / `versionCode 418`），CI run 44910342154 全绿（含 Pages 发布）。**这一版没动数据库**，仍是库 13，可退回 0.4.17
-- 上一个发布：**v0.4.17**（2026-11-21）——分组吸顶、状态栏归位、界面改名。数据库从 12 升到 13，**装回 0.4.16 及更早会打不开**
+- 最近发布：**v0.4.33**（2026-12-02，Latest）——模型胶囊按思考深度高亮，键盘与卡片问题收尾。Release 含 `DS-Echo-0.4.33-20261202-debug.apk`（10,460,581 字节 / `versionCode 433`）；同批归档 0.4.29–0.4.32 验收包。**这一版没动数据库**，仍是库 13
+- 上一个发布：**v0.4.28**（2026-12-01）——输入法修复与视口子系统。含 `DS-Echo-0.4.28-20261201-debug.apk`；数据库仍是库 13
 - 只在本地构建、从未发过 Release 的版本：0.4.2、0.4.3、0.4.5、0.4.6、0.4.7、0.4.11（`release/` 里有包，无 tag、无 Release）。完整发布历史见 GitHub Releases
 - 已发布：**v0.4.1**（2026-11-18）。Release 含 `DeepSeek-APP-Replica-0.4.1-debug.apk`（6,379,811 字节，SHA256 `A6E8CA48…15AB3CF4`），CI run 44334050643 全绿。修掉 0.4.0 兜底页在正常设备上误报（量 `#root` 高度判断渲染，而 `.frame` 是 absolute 定位、`#root` 高度恒 0）；带上滑动性能与深色主题修复；网页版历史搜索与头像一并发布。**注意：这一版在「不认 dvh」的内核上仍会整屏空白，已在 0.4.2 修掉**
 - 已发布：**v0.4.0**（2026-11-17）。Release 含 `DeepSeek-APP-Replica-0.4.0-debug.apk`（6,376,387 字节，SHA256 `CAD2EC32…80424AF`），CI run 44068960454 全绿。版本号 0.3.0 → 0.4.0（versionCode 400）。**注意：这一版的兜底页有误报缺陷，已在 0.4.1 修掉**
@@ -1119,4 +1119,14 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
   - 截图：`screenshots/model-chip-active.png`（Probe Alpha · 最高，蓝色）、`model-chip-off.png`（Probe Plain · 关闭，中性）
 - 交付：`release/DS-Echo-0.4.33-20261202-debug.apk`（**10,460,581 字节**，SHA256 `7C5046D66702C8A73EF305CA41BF9DAA59FC8A9FB5A1F2EE297929B690310C80`，versionCode **433**）；同一份已复制到 `D:\桌面_DeskBox\AI产出文件、其他相关\DeepSeek复刻\`。包内 `main.a259e2b3.js` 与 dist 哈希一致。未推 tag、未发 Release
 - **未验证**：真机上的观感与暗色 / 亮色对比度（截图是暗色主题）；未在 APK 里点过，等作者验收
+
+### Session 049
+
+- 日期：2026-12-02
+- 本轮目标：把 0.4.29–0.4.33 的验收包发上 GitHub Releases，顺手清理无引用文件、同步结构说明
+- 发布：`main` 推到 `origin`；打 tag `v0.4.29` / `v0.4.30` / `v0.4.31` / `v0.4.32` / `v0.4.33`（分别指向 56bd3dd / b8aad74 / e2c49c0 / bfde7eb / 本轮 HEAD），每个 release 附对应 APK
+- 验收状态：作者在 Android 16（PLE110）真机确认 0.4.32 键盘可用，**keyboard-002 升为 verified**；model-001 的卡片 / 设置 / 胶囊高亮真机验收正常，但真实 `/models` 的 effort 字段与服务端接受度未独立核对，仍标 inferred
+- 清理：删掉无引用的 `src/services/contextWindow.ts` 与 `test/context-window.test.ts`（上下文上限已由模型清单解析承担），全量测试 **314 条**
+- 文档：CHANGELOG 的 `[未发布]` 改为 `[0.4.33] — 2026-12-02`；README 去掉已删除文件的引用，补模型清单解析条目；claude-progress 更新最近发布与验收状态
+- 验证：`pnpm type` / `pnpm lint`（172 文件）/ `pnpm test`（314 条）全绿；本轮没有改运行时行为，未重打 APK，0.4.33 沿用作者已验收的那一份（10,460,581 字节，SHA256 `7C5046D66702C8A73EF305CA41BF9DAA59FC8A9FB5A1F2EE297929B690310C80`）
 
