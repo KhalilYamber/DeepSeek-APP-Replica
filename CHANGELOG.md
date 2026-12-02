@@ -4,6 +4,13 @@
 
 ## [未发布]
 
+### 改动 — 模型胶囊按思考深度高亮
+
+- 输入框左下角的「模型 · 档位」胶囊：生效档位为低 / 高 / 最高时整颗套用「联网搜索」选中态，关闭时保持中性描边。颜色只由生效档位决定，换过模型但关闭仍不亮。
+- 实现：`parse.ts` 新增 `effortChipActive(effort)`（只有 off 为假）；`ModelPicker` 挂 `clsx(styles.chip, active && styles.selected)` 并补 `data-effort`；CSS 补 `&.selected` 与 `&.selected .effort { color: inherit }`，四个颜色全部复用搜索按钮的 token。
+- 证据：`_probe/model-picker.mjs` **42/42**，新增主页、「最高」、会话页三处 `data-effort` + 高亮底色断言，并把胶囊与联网搜索选中态的 background / color / border 逐项比对；关闭态断言背景透明。变异验证：去掉 chip 的 `selected` 类后两条断言 **FAIL（40/42）**，恢复即 42/42。截图 `screenshots/model-chip-active.png` 与 `model-chip-off.png`。
+- `test/models-parse.test.ts` 新增 `effortChipActive` 属性（只有 off 不亮）；`regressions.property.test.ts` 新增接线与 token 静态守卫。全量 **317 条**；type / lint（173 文件）/ build / scan-compat（error 0 / hint 1 / info 9）全绿；`model-settings` 46/46、`usage-bar` 8/8、`personalize` 9/9。
+- 版本 0.4.32 → **0.4.33**；只打 debug 验收包，未推 tag、未发 Release。
 ### 修复（0.4.32）— 诊断字段与实际不符
 
 - 0.4.31 的「主动失焦」日志带了 `hostResizes` 字段，但这段代码只在 `hostResizesLayout` 为假时才会进入，打印出来恒为「否」。留着会让下一轮误判宿主判定没生效；删掉该字段，保留 `hasFocus`。

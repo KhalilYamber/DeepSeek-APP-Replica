@@ -43,18 +43,18 @@
       "priority": 1,
       "area": "settings",
       "title": "模型选择与推理档位：清单来自 /models，选择分三层",
-      "user_visible_behavior": "输入框左下角显示「模型 · 档位」，点开可以换模型与思考深度（关闭 / 低 / 高 / 最高）。只列当前模型支持的档，不支持的置灰；每个模型各记一份。选择按「会话 > 该模型记住的档 / 设置默认 > 模型默认」逐层回落；欢迎页上先选、再发第一条消息，选择会带进新建的会话。设置里有默认模型、默认思考深度，以及「供应商」一节展示模型能力表并刷新清单。当前模型不接受图片时，选文件 / 拖拽 / 粘贴 / 相册任何入口贴图都会立刻提示。",
+      "user_visible_behavior": "输入框左下角显示「模型 · 档位」，点开可以换模型与思考深度（关闭 / 低 / 高 / 最高）。只列当前模型支持的档，不支持的置灰；每个模型各记一份。选择按「会话 > 该模型记住的档 / 设置默认 > 模型默认」逐层回落；欢迎页上先选、再发第一条消息，选择会带进新建的会话。设置里有默认模型、默认思考深度，以及「供应商」一节展示模型能力表并刷新清单。当前模型不接受图片时，选文件 / 拖拽 / 粘贴 / 相册任何入口贴图都会立刻提示。输入框左下角胶囊在生效档位为低 / 高 / 最高时整颗高亮（与「联网搜索」选中态同色），关闭时保持中性。",
       "status": "inferred",
       "verification": [
-        "`_probe/model-picker.mjs` **36/36**（headless Chrome 157 / 390×844；主页与会话页另断言卡片四边都在视口内；`/models` 与 `/messages` 全用 CDP 桩，带 CORS 头）：芯片显示默认模型与默认档；卡片列出三个模型；probe-alpha 四档中关闭/低/高/最高可用；probe-text 最高被禁用；选「最高」后 `chat-demo:effort-by-model` 记为 max；切到纯文本模型贴 1×1 PNG 立刻出现「不支持图片」toast；发送请求体为 `model=probe-text`、`output_config={effort:'high'}`、`thinking.type=enabled`；新会话继承首条消息前的选择；「恢复默认」后回到默认模型与该模型记住的档；probe-plain 只剩「关闭」可用，发送时无 `output_config`、`thinking.type=disabled`；清单里没有该 id 时芯片显示 id 本身、不卡加载占位；换 Key 后清单会重新拉取（缓存不跨 Key）；端到端续写——种一条只有 thinking:true 的旧回复、会话档位设成关闭、真点「继续生成」，请求体仍为 `thinking.type=enabled` + `output_config.effort=high`（变异验证：改回旧逻辑后这条变 32/34、退出码 1）",
-        "`test/models-parse.test.ts` 31 条：档位名归一化（含大小写/空白/未知值）、`/models` 容错解析（缺 id、重复 id、非正数窗口、模态小写去重、未识别档位保留原名）、`clampEffort` 逐级回落、`effectivePrefs` 逐字段回落、`migrateEffort` 映射、切模型取回记忆档位、`acceptsImages` 的「缺信息不拦」口径",
+        "`_probe/model-picker.mjs` **42/42**（headless Chrome 157 / 390×844；主页与会话页另断言卡片四边都在视口内；`/models` 与 `/messages` 全用 CDP 桩，带 CORS 头）：芯片显示默认模型与默认档；主页与「最高」档、会话页三处断言 `data-effort` 与高亮底色，并与「联网搜索」选中态逐项比对 background / color / border 三个计算值；probe-plain 的关闭态断言 `data-effort=off` 且背景透明；卡片列出三个模型；probe-alpha 四档中关闭/低/高/最高可用；probe-text 最高被禁用；选「最高」后 `chat-demo:effort-by-model` 记为 max；切到纯文本模型贴 1×1 PNG 立刻出现「不支持图片」toast；发送请求体为 `model=probe-text`、`output_config={effort:'high'}`、`thinking.type=enabled`；新会话继承首条消息前的选择；「恢复默认」后回到默认模型与该模型记住的档；probe-plain 只剩「关闭」可用，发送时无 `output_config`、`thinking.type=disabled`；清单里没有该 id 时芯片显示 id 本身、不卡加载占位；换 Key 后清单会重新拉取（缓存不跨 Key）；端到端续写——种一条只有 thinking:true 的旧回复、会话档位设成关闭、真点「继续生成」，请求体仍为 `thinking.type=enabled` + `output_config.effort=high`（变异验证：改回旧逻辑后这条变 32/34、退出码 1）",
+        "`test/models-parse.test.ts` 33 条：档位名归一化（含大小写/空白/未知值）、`/models` 容错解析（缺 id、重复 id、非正数窗口、模态小写去重、未识别档位保留原名）、`clampEffort` 逐级回落、`effectivePrefs` 逐字段回落、`migrateEffort` 映射、切模型取回记忆档位、`acceptsImages` 的「缺信息不拦」口径、`effortChipActive` 只有 off 不亮、`test/regressions.property.test.ts` 25 条含胶囊选中态接线与 token 静态守卫",
         "`test/history-format.test.ts` 5 条：`EXPORT_FORMAT_VERSION` 仍为 3；会话 7 键 / 消息 9 键 / 索引 6 键与 `format.ts` 定义逐一相等；`prefs` 与 `effort` 不得出现在导出构造函数里",
         "`test/model-prefs.property.test.ts` 9 条（固定种子，每条 300 组）：续写沿用原档位、旧布尔开关按「开→高」还原（含复审修掉的 bug 形状）、无记录才用当前值、结果恒为四档之一、Key 指纹稳定且换 Key 换指纹、模型名永不显示空；两条源码接线守卫（`continueReply` 走 `continuationEffort`、芯片走 `modelLabel`、`ensureModels` 比对 `keyId`）",
-        "四道静态门：`pnpm type` / `pnpm lint`（0 警告 0 错误，173 文件）/ `pnpm test`（**308 条**）/ `pnpm build` 全绿；`tools/scan-compat.mjs` → error 0 / hint 1 / info 9 / 豁免 0",
+        "四道静态门：`pnpm type` / `pnpm lint`（0 警告 0 错误，173 文件）/ `pnpm test`（**317 条**）/ `pnpm build` 全绿；`tools/scan-compat.mjs` → error 0 / hint 1 / info 9 / 豁免 0",
         "`_probe/model-settings.mjs` **46/46**（1280×800 22 条 + 390×844@2 24 条）：导航四项、没有独立模型页、默认模型与思考深度在「个性化」里、数据管理里已无 API Key；切默认模型后档位被夹到新模型支持的档且落盘；能力表三行与「仅关闭」；刷新按钮真的再请求一次 /models；窄屏表格容器 478>342 内部横滚、整页 390≤390 不被撑宽"
       ],
       "evidence": [
-        "2026-12-02 本机 Windows / Chrome 157 无头 + CDP：探针用 Fetch 域把 `api.deepseek.com/models` 与 `/anthropic/v1/messages` 全量替换成桩，逐条断言芯片文案、卡片禁用态、localStorage 落值与请求体字段；截图 screenshots/model-picker.png（gitignore）",
+        "2026-12-02 本机 Windows / Chrome 157 无头 + CDP：探针用 Fetch 域把 `api.deepseek.com/models` 与 `/anthropic/v1/messages` 全量替换成桩，逐条断言芯片文案、卡片禁用态、localStorage 落值与请求体字段；截图 screenshots/model-picker.png、model-chip-active.png、model-chip-off.png（gitignore）；变异去掉 chip 的 selected 类后两条高亮断言 FAIL（40/42），恢复即 42/42",
         "2026-12-02 纯函数测试直跑 TS 源码（Node 24 类型剥离），不依赖打包器",
         "2026-12-02 迁移口径：旧布尔键 `chat-demo:thinking` 开→high、关→off；`chat-demo:effort` 存在时优先"
       ],

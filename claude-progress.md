@@ -12,7 +12,7 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 标准启动路径：`./init.ps1`（依赖同步 + 六道门：type / lint / test / build / 产物齐全 / 内核兼容）
 - 标准验证路径：`pnpm test`；完整跑 `./init.ps1`
 - 当前功能账：**68 条**（2026-12-02：model-001 模型清单/四档推理/三层设置；keyboard-002 Android 16 键盘误关；均标 inferred）
-- 未发版的改动：应用内看图 + APK 相册选图（§ Session 042/043）；模型选择与推理档位（§ Session 044）；Android 键盘 / 卡片出界 / 设置并入个性化（§ Session 046）；键盘二轮「宿主压布局视口就不失焦」（§ Session 047）。版本号已提到 0.4.32；APK 只打了验收包，tag 与 Release 都没动
+- 未发版的改动：应用内看图 + APK 相册选图（§ Session 042/043）；模型选择与推理档位（§ Session 044）；Android 键盘 / 卡片出界 / 设置并入个性化（§ Session 046）；键盘二轮「宿主压布局视口就不失焦」（§ Session 047）；模型胶囊按思考深度高亮（§ Session 048）。版本号已提到 0.4.33；APK 只打了验收包，tag 与 Release 都没动
 - 当前 blocker：无
 - 应用显示名：**DS Echo**（0.4.3 起；仓库名与 `appId` 不变，见 ARCHITECTURE 决策 23）
 - 最近发布：**v0.4.18**（2026-11-22，Latest）——字号四档、头像裁剪、对话背景、设置页分栏、草稿跨刷新保留。Release 含 `DS-Echo-0.4.18-20261121-debug.apk`（6,423,522 字节 / `versionCode 418`），CI run 44910342154 全绿（含 Pages 发布）。**这一版没动数据库**，仍是库 13，可退回 0.4.17
@@ -1100,4 +1100,23 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - **未验证**：Android 16 真机键盘是否稳定（仍只有等价环境与变异证据）。若仍收键盘且诊断面板没有「主动失焦」，即可判定不是网页层 blur，下一步转 WebView/IME 与边到边 insets
 
 - 2026-12-02 复审（作者要求「debug + 每个 bug 一条属性测试 + 重新打包」）：产品行为复审 **0 处需改**；发现并修掉一处诊断缺陷——「主动失焦」日志里的 `hostResizes` 字段恒为「否」（该分支只在它为假时进入），删掉以免误导下一轮；补一条静态守卫属性测试（引擎必须调用 `resizesLayoutForKeyboard` 并把 `hostResizesLayout` 传进 `shouldDropFocus`，探针必须保留收敛场景）。重打 **0.4.32**：`DS-Echo-0.4.32-20261202-debug.apk`（10,460,481 字节，SHA256 `CE8DE3C86B451DA066EC3DE68D2BC1AB143D931FCB86FC8C6834D07457B84135`，versionCode 432），已复制到成果目录；包内 main.598e0c25.js 与 dist 哈希一致。测试 315 条、探针 26/26、type/lint/build/scan 全绿。
+
+### Session 048
+
+- 日期：2026-12-02
+- 本轮目标：主页面「模型 · 档位」胶囊按思考深度高亮，对齐「联网搜索」的选中态
+- 规则：只看生效档位。关闭不亮；低 / 高 / 最高整颗变蓝。换过模型但关闭仍不亮；欢迎页与会话内一致
+- 实现：
+  - `src/services/models/parse.ts`：新增 `effortChipActive(effort)`，只有 off 为假
+  - `src/components/chatInput/ModelPicker.tsx`：`active = effortChipActive(effective.effort)`；胶囊挂 `clsx(styles.chip, active && styles.selected)`；补 `data-effort={effective.effort}` 供探针读取
+  - `src/components/chatInput/ModelPicker.module.css`：`&.selected` 复用搜索按钮的四个 token（底 / 字 / 边 / hover），`&.selected .effort { color: inherit }` 让「· 高」跟着变蓝
+  - 卡片内部四个档位按钮原有选中态不动
+- 运行过的验证：
+  - `_probe/model-picker.mjs` **42/42**：主页、「最高」档、会话页三处断言 `data-effort` 与高亮底色；把胶囊与联网搜索选中态的 background / color / border 逐项比对（实测同色 `rgb(40, 49, 66)` / `rgb(103, 158, 254)` / `rgb(72, 104, 178)`，暗色主题）；probe-plain 关闭态断言 `data-effort=off` 且背景透明
+  - 变异验证：去掉 chip 的 `selected` 类后，「主页：高档胶囊底色不是透明」与「同色」两条 **FAIL（40/42）**，恢复即 42/42
+  - `test/models-parse.test.ts` 33 条（新增 `effortChipActive` 属性）；`regressions.property.test.ts` 25 条（新增胶囊接线与 token 静态守卫）；全量 **317 条**
+  - `pnpm type` / `pnpm lint`（0 警告 0 错误，173 文件）/ `pnpm build` / `scan-compat`（error 0 / hint 1 / info 9）全绿；`model-settings` 46/46、`usage-bar` 8/8、`personalize` 9/9
+  - 截图：`screenshots/model-chip-active.png`（Probe Alpha · 最高，蓝色）、`model-chip-off.png`（Probe Plain · 关闭，中性）
+- 交付：`release/DS-Echo-0.4.33-20261202-debug.apk`（**10,460,581 字节**，SHA256 `7C5046D66702C8A73EF305CA41BF9DAA59FC8A9FB5A1F2EE297929B690310C80`，versionCode **433**）；同一份已复制到 `D:\桌面_DeskBox\AI产出文件、其他相关\DeepSeek复刻\`。包内 `main.a259e2b3.js` 与 dist 哈希一致。未推 tag、未发 Release
+- **未验证**：真机上的观感与暗色 / 亮色对比度（截图是暗色主题）；未在 APK 里点过，等作者验收
 
