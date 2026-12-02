@@ -154,16 +154,26 @@ export const decideCalibration = (sample: CalibrationSample): Calibration => {
  * 下次点击就退回那条正常路径。
  *
  * 只在「键盘从上一次的开→关」这个转变上做，平时不动焦点。
+ *
+ * 2026-12-02 Android 16 真机：adjustResize + interactive-widget=resizes-content 会让布局视口
+ * 跟着键盘一起变矮。键盘弹起的过程中，视觉视口先缩、布局视口后缩，两帧拼起来正好是
+ * 「占位从有到无」——被误判成键盘收起，于是 blur 把刚弹出来的键盘又关了。
+ * 所以再加一道：**键盘收起必须不是布局视口变化造成的**（iPad 收键盘时 innerHeight 不变）。
  */
 export type FocusDropInput = {
   keyboardUp: boolean
   wasKeyboardUp: boolean
   /** 当前焦点是不是本帧内部的可编辑元素 */
   activeEditableInside: boolean
+  /** 相对上一帧，布局视口高度是否变化超过 2px */
+  layoutResized: boolean
 }
 
 export const shouldDropFocus = (input: FocusDropInput): boolean =>
-  input.wasKeyboardUp && !input.keyboardUp && input.activeEditableInside
+  input.wasKeyboardUp &&
+  !input.keyboardUp &&
+  input.activeEditableInside &&
+  !input.layoutResized
 
 /**
  * 帧高度要写成的内联值。

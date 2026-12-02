@@ -350,7 +350,7 @@ const runRound = async (round) => {
   await waitFor(`document.getElementById('root') && document.getElementById('root').children.length > 0`)
   await sleep(600)
 
-  // ---- A. 打开设置，导航里该有「模型」与「供应商」 ----
+  // ---- A. 打开设置，导航里该有「个性化」与「供应商」，不再有独立的「模型」页 ----
   check(`${tag} 打开设置弹窗`, await openSettings())
   const navTexts = await evaluate(
     `Array.prototype.map.call(document.querySelectorAll('[role="tab"]'), function (el) {
@@ -358,8 +358,13 @@ const runRound = async (round) => {
     })`
   )
   check(
-    `${tag} 设置导航里有「模型」与「供应商」`,
-    Array.isArray(navTexts) && navTexts.indexOf('模型') >= 0 && navTexts.indexOf('供应商') >= 0,
+    `${tag} 设置导航里有「个性化」与「供应商」`,
+    Array.isArray(navTexts) && navTexts.indexOf('个性化') >= 0 && navTexts.indexOf('供应商') >= 0,
+    JSON.stringify(navTexts)
+  )
+  check(
+    `${tag} 不再有独立的「模型」页`,
+    Array.isArray(navTexts) && navTexts.indexOf('模型') < 0,
     JSON.stringify(navTexts)
   )
 
@@ -379,11 +384,11 @@ const runRound = async (round) => {
     JSON.stringify(dataPanel)
   )
 
-  // ---- C. 模型：两行，且预置的默认模型与档位生效 ----
-  await openSection('模型')
+  // ---- C. 个性化：末尾两行默认模型与思考深度，且预置值生效 ----
+  await openSection('个性化')
   const modelsText = await evaluate(`(document.querySelector('[role="tabpanel"]') || {}).textContent || ''`)
-  check(`${tag} 「模型」里有「默认模型」一行`, modelsText.includes('默认模型'))
-  check(`${tag} 「模型」里有「默认思考深度」一行`, modelsText.includes('默认思考深度'))
+  check(`${tag} 「个性化」里有「默认模型」一行`, modelsText.includes('默认模型'))
+  check(`${tag} 「个性化」里有「默认思考深度」一行`, modelsText.includes('默认思考深度'))
 
   const listed = await waitFor(`(function () {
     try {
@@ -440,9 +445,17 @@ const runRound = async (round) => {
   check(`${tag} 触发器显示的档位和夹过的值一致`, shownEffort === '高', shownEffort)
 
   if (round.modelsShot) {
-    await evaluate(
-      `(function () { var panel = document.querySelector('[role="tabpanel"]'); if (panel) panel.scrollTop = 0; return true })()`
-    )
+    // 默认模型这两行现在排在「个性化」末尾，截图前把它们滚到视野中间，别只拍到字体大小那几行
+    await evaluate(`(function () {
+      var nodes = document.querySelectorAll('button[aria-haspopup="listbox"]')
+      for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i].getAttribute('aria-label') === '默认模型') {
+          nodes[i].scrollIntoView({ block: 'center' })
+          return true
+        }
+      }
+      return false
+    })()`)
     await sleep(250)
     await shoot(round.modelsShot)
   }

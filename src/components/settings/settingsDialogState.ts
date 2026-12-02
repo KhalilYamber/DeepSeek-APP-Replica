@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import { useSettings } from '../../services/settings.js'
 
-/** 设置弹窗的分组：通用 / 个性化 / 模型 / 供应商 / 数据管理 */
-export type SettingsSection = 'general' | 'personalize' | 'models' | 'provider' | 'data'
+/** 设置弹窗的分组：通用 / 个性化 / 供应商 / 数据管理 */
+export type SettingsSection = 'general' | 'personalize' | 'provider' | 'data'
 
 /** 设置弹窗：侧边栏底部、没有 API Key 时的操作与 401 提示都可以打开；section 为打开时选中的分组 */
 export const useSettingsDialog = create(() => ({

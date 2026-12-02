@@ -135,8 +135,12 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
     if (maxHeight === undefined) {
       const { width, height } = floating.getBoundingClientRect()
       const resolved = resolveSide(spaceAbove, spaceBelow, side, height)
+      const top = resolved === 'top' ? rect.top - offset - height : rect.bottom + offset
       applyPosition({
-        top: resolved === 'top' ? rect.top - offset - height : rect.bottom + offset,
+        top: Math.max(
+          VIEWPORT_PADDING,
+          Math.min(top, window.innerHeight - height - VIEWPORT_PADDING)
+        ),
         left: alignLeft(rect, width, align, alignOffset),
       })
       return

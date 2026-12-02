@@ -15,8 +15,28 @@
     "inferred": "有充分依据（规范推演、等价环境实测、产物检查）但未在目标设备上确认。可以认为大概率是对的，不可以当成已验过。",
     "passing": "要求的验证已通过，证据已记录。只用于不涉及设备行为的条目（静态门、纯逻辑、产物检查）；涉及设备行为的一律用 verified 或 inferred 表示证据等级，不许标 passing。"
   },
-  "note": "清单 67 条（截至 2026-12-02 的模型选择与推理档位）。口径：涉及设备行为的一律标 verified 或 inferred，不许标 passing——标签只说明「在哪种环境验过」，不说明「大概没问题」。本轮新增 model-001（模型清单来自 /models、四档推理、三层设置、能力表只在供应商、贴图拦截）；标 inferred：探针 26/26 与 36 条纯函数/格式测试都只是等价环境，真实 /models 的 effort 字段、服务端对 output_config.effort 的接受度、真机交互都未验。上一轮的 viewer-001 / share-001 / picker-001 仍是 inferred。",
+  "note": "清单 68 条（2026-12-02：模型选择与推理档位 + Android 16 键盘误关修复）。口径：涉及设备行为的一律标 verified 或 inferred，不许标 passing——标签只说明「在哪种环境验过」，不说明「大概没问题」。本轮新增 model-001（模型清单来自 /models、四档推理、三层设置、能力表只在供应商、贴图拦截）；标 inferred：探针 26/26 与 36 条纯函数/格式测试都只是等价环境，真实 /models 的 effort 字段、服务端对 output_config.effort 的接受度、真机交互都未验。同日验收反馈另修 keyboard-002（Android 16 键盘一闪就收）、模型卡片横向出界、设置「模型」页并入「个性化」；keyboard-002 与 card 修复都只有等价环境 + 变异证据，真机待验。上一轮的 viewer-001 / share-001 / picker-001 仍是 inferred。",
   "features": [
+    {
+      "id": "keyboard-002",
+      "priority": 1,
+      "area": "compat",
+      "title": "Android 16：键盘弹起不再被引擎误判为收起而关掉",
+      "user_visible_behavior": "在 Android 手机上点输入框，软键盘稳定停留，可以正常打字；收起键盘后再点一次也不会出现 iPad 那种「键盘带着大片空白弹出」。",
+      "status": "inferred",
+      "verification": [
+        "`_probe/keyboard-frame.mjs` **23/23**（本机 Chrome 157 无头，伪造 innerHeight / visualViewport.height）：输入框聚焦 → 只缩视觉视口（740/415）→ 布局视口追平（415/415），`document.activeElement` 仍是 TEXTAREA；iPad 模型（740/415 → 740/740）收键盘后必须变成 BODY",
+        "变异验证：去掉 `!layoutResized` 后，「布局视口追平后仍不丢焦点」立刻 FAIL（activeElement 变成 BODY）；改回即 23/23",
+        "`test/regressions.property.test.ts` 新增两条：Android 握手序列 (844,844)→(844,430)→(430,430) 不得丢焦点，iPad 序列必须丢；`isAppleTouchDevice` 的 vendor/平台/触摸点判定",
+        "静态门：type / lint（0 警告 0 错误，173 文件）/ test（310 条）/ build / scan-compat（error 0 / hint 1 / info 9）"
+      ],
+      "evidence": [
+        "2026-12-02 作者真机诊断（Android 16 / API 36 / Chrome 156 WebView / 360×787）：点输入框键盘弹出一下又缩回；仓库里唯一主动 blur 在 src/app/viewport/engine.ts",
+        "机制：adjustResize + interactive-widget=resizes-content 让布局视口随键盘变矮；视觉视口先缩、布局视口后缩的两帧被 `isKeyboardUp` 拼成「开→关」，命中 0.4.27 的收键盘失焦",
+        "改法：`shouldDropFocus` 增加 `layoutResized`（相邻两帧 innerHeight 变化 > 2px 时不失焦）；ChatInput 的 mousedown 手动聚焦只在 Apple 触屏执行（按 `navigator.vendor` 判定，不嗅 UA）"
+      ],
+      "notes": "inferred：只有等价环境与变异证据，Android 16 真机未复验。若真机仍收键盘，诊断面板会留下 keyboard 开合、主动失焦、输入框焦点进出记录，下一轮按记录定位是引擎、浏览器还是系统边到边造成的。"
+    },
     {
       "id": "model-001",
       "priority": 1,
@@ -25,12 +45,12 @@
       "user_visible_behavior": "输入框左下角显示「模型 · 档位」，点开可以换模型与思考深度（关闭 / 低 / 高 / 最高）。只列当前模型支持的档，不支持的置灰；每个模型各记一份。选择按「会话 > 该模型记住的档 / 设置默认 > 模型默认」逐层回落；欢迎页上先选、再发第一条消息，选择会带进新建的会话。设置里有默认模型、默认思考深度，以及「供应商」一节展示模型能力表并刷新清单。当前模型不接受图片时，选文件 / 拖拽 / 粘贴 / 相册任何入口贴图都会立刻提示。",
       "status": "inferred",
       "verification": [
-        "`_probe/model-picker.mjs` **34/34**（headless Chrome 157 / 390×844；`/models` 与 `/messages` 全用 CDP 桩，带 CORS 头）：芯片显示默认模型与默认档；卡片列出三个模型；probe-alpha 四档中关闭/低/高/最高可用；probe-text 最高被禁用；选「最高」后 `chat-demo:effort-by-model` 记为 max；切到纯文本模型贴 1×1 PNG 立刻出现「不支持图片」toast；发送请求体为 `model=probe-text`、`output_config={effort:'high'}`、`thinking.type=enabled`；新会话继承首条消息前的选择；「恢复默认」后回到默认模型与该模型记住的档；probe-plain 只剩「关闭」可用，发送时无 `output_config`、`thinking.type=disabled`；清单里没有该 id 时芯片显示 id 本身、不卡加载占位；换 Key 后清单会重新拉取（缓存不跨 Key）；端到端续写——种一条只有 thinking:true 的旧回复、会话档位设成关闭、真点「继续生成」，请求体仍为 `thinking.type=enabled` + `output_config.effort=high`（变异验证：改回旧逻辑后这条变 32/34、退出码 1）",
+        "`_probe/model-picker.mjs` **36/36**（headless Chrome 157 / 390×844；主页与会话页另断言卡片四边都在视口内；`/models` 与 `/messages` 全用 CDP 桩，带 CORS 头）：芯片显示默认模型与默认档；卡片列出三个模型；probe-alpha 四档中关闭/低/高/最高可用；probe-text 最高被禁用；选「最高」后 `chat-demo:effort-by-model` 记为 max；切到纯文本模型贴 1×1 PNG 立刻出现「不支持图片」toast；发送请求体为 `model=probe-text`、`output_config={effort:'high'}`、`thinking.type=enabled`；新会话继承首条消息前的选择；「恢复默认」后回到默认模型与该模型记住的档；probe-plain 只剩「关闭」可用，发送时无 `output_config`、`thinking.type=disabled`；清单里没有该 id 时芯片显示 id 本身、不卡加载占位；换 Key 后清单会重新拉取（缓存不跨 Key）；端到端续写——种一条只有 thinking:true 的旧回复、会话档位设成关闭、真点「继续生成」，请求体仍为 `thinking.type=enabled` + `output_config.effort=high`（变异验证：改回旧逻辑后这条变 32/34、退出码 1）",
         "`test/models-parse.test.ts` 31 条：档位名归一化（含大小写/空白/未知值）、`/models` 容错解析（缺 id、重复 id、非正数窗口、模态小写去重、未识别档位保留原名）、`clampEffort` 逐级回落、`effectivePrefs` 逐字段回落、`migrateEffort` 映射、切模型取回记忆档位、`acceptsImages` 的「缺信息不拦」口径",
         "`test/history-format.test.ts` 5 条：`EXPORT_FORMAT_VERSION` 仍为 3；会话 7 键 / 消息 9 键 / 索引 6 键与 `format.ts` 定义逐一相等；`prefs` 与 `effort` 不得出现在导出构造函数里",
         "`test/model-prefs.property.test.ts` 9 条（固定种子，每条 300 组）：续写沿用原档位、旧布尔开关按「开→高」还原（含复审修掉的 bug 形状）、无记录才用当前值、结果恒为四档之一、Key 指纹稳定且换 Key 换指纹、模型名永不显示空；两条源码接线守卫（`continueReply` 走 `continuationEffort`、芯片走 `modelLabel`、`ensureModels` 比对 `keyId`）",
         "四道静态门：`pnpm type` / `pnpm lint`（0 警告 0 错误，173 文件）/ `pnpm test`（**308 条**）/ `pnpm build` 全绿；`tools/scan-compat.mjs` → error 0 / hint 1 / info 9 / 豁免 0",
-        "`_probe/model-settings.mjs` **44/44**（1280×800 21 条 + 390×844@2 23 条）：设置导航含模型与供应商、数据管理里已无 API Key；切默认模型后档位被夹到新模型支持的档且落盘；能力表三行与「仅关闭」；刷新按钮真的再请求一次 /models；窄屏表格容器 478>342 内部横滚、整页 390≤390 不被撑宽"
+        "`_probe/model-settings.mjs` **46/46**（1280×800 22 条 + 390×844@2 24 条）：导航四项、没有独立模型页、默认模型与思考深度在「个性化」里、数据管理里已无 API Key；切默认模型后档位被夹到新模型支持的档且落盘；能力表三行与「仅关闭」；刷新按钮真的再请求一次 /models；窄屏表格容器 478>342 内部横滚、整页 390≤390 不被撑宽"
       ],
       "evidence": [
         "2026-12-02 本机 Windows / Chrome 157 无头 + CDP：探针用 Fetch 域把 `api.deepseek.com/models` 与 `/anthropic/v1/messages` 全量替换成桩，逐条断言芯片文案、卡片禁用态、localStorage 落值与请求体字段；截图 screenshots/model-picker.png（gitignore）",

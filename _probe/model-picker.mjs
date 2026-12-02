@@ -197,6 +197,32 @@ const check = (name, ok, detail = '') => {
 const bodyHas = (text) => `(document.body.textContent || '').indexOf(${JSON.stringify(text)}) >= 0`
 const chipText = () =>
   evaluate(`(document.querySelector('[data-role="model-chip"]') || {}).textContent || ''`)
+/** 模型卡片的盒子与视口尺寸；卡片不在时为 null */
+const cardBox = () =>
+  evaluate(`(function () {
+    var node = document.querySelector('[role="dialog"][aria-label="模型"]')
+    if (!node) return null
+    var box = node.getBoundingClientRect()
+    return {
+      left: box.left,
+      top: box.top,
+      right: box.right,
+      bottom: box.bottom,
+      width: box.width,
+      height: box.height,
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight
+    }
+  })()`)
+/** 四边都在视口内（±0.5px 容差），且宽高都大于零 */
+const insideViewport = (box) =>
+  Boolean(box) &&
+  box.width > 0 &&
+  box.height > 0 &&
+  box.left >= -0.5 &&
+  box.top >= -0.5 &&
+  box.right <= box.innerWidth + 0.5 &&
+  box.bottom <= box.innerHeight + 0.5
 const click = (selector) => `(function () {
   var node = document.querySelector(${JSON.stringify(selector)})
   if (!node) return false
@@ -281,6 +307,10 @@ try {
 
   // ---- B. 卡片：只列支持的档 ----
   check('点开模型卡片', (await openPicker()) >= 0)
+  // 芯片靠左、卡片固定 320 宽：定位把右边缘对齐芯片时左边缘会算成负数，整块飞出屏幕左侧
+  await sleep(200)
+  const homeBox = await cardBox()
+  check('主页：卡片完整落在视口内', insideViewport(homeBox), JSON.stringify(homeBox))
   const effortButtons = await evaluate(`Array.from(document.querySelectorAll('[role="dialog"][aria-label="模型"] button')).map(function (b) {
     return { text: (b.textContent || '').trim(), disabled: b.disabled }
   }).filter(function (b) { return ['关闭', '低', '高', '最高'].indexOf(b.text) >= 0 })`)
@@ -348,6 +378,10 @@ try {
   const chip3 = await chipText()
   check('新会话继承了首条消息前的选择', chip3.includes('Probe Text') && chip3.includes('高'), chip3)
   await openPicker()
+  // 会话页的芯片位置与主页不同（多了会话标题栏），定位照样要整块落在视口内
+  await sleep(200)
+  const sessionBox = await cardBox()
+  check('会话页：卡片完整落在视口内', insideViewport(sessionBox), JSON.stringify(sessionBox))
   check('卡片标出「本会话已设置」', await evaluate(bodyHas('本会话已设置')))
   check('点恢复默认', await evaluate(clickDialogButton('恢复默认')))
   await sleep(200)

@@ -5,7 +5,6 @@ import {
   IconDataOutline16,
   IconDownloadOutline16,
   IconFollowsystemOutline16,
-  IconGroupOutline16,
   IconLightOutline16,
   IconRefreshOutline16,
   IconSettingsOutline16,
@@ -69,7 +68,7 @@ import { closeSettings, useSettingsDialog, type SettingsSection } from './settin
 import styles from './Settings.module.css'
 
 /**
- * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置）、「个性化」、「模型」（默认模型与思考深度）、
+ * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置）、「个性化」（外观，以及默认模型与思考深度）、
  * 「供应商」（API Key 与模型能力）、「数据管理」（导入、导出、删除）。
  * 桌面端为居中弹窗、左侧导航；移动端为底部弹层、导航横排在内容上方
  */
@@ -88,11 +87,6 @@ const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode
     value: 'personalize',
     label: 'settingDialogAsidePersonalizeOptionLabel',
     icon: <IconThinkOutline16 />,
-  },
-  {
-    value: 'models',
-    label: 'settingsModelsOptionLabel',
-    icon: <IconGroupOutline16 />,
   },
   {
     value: 'provider',
@@ -159,9 +153,9 @@ const SettingsContent = () => {
               <TtsVoiceSetting />
               <AvatarSetting />
               <BackgroundSetting />
+              {/* 默认模型与默认思考深度属于个性化：说话方式与新对话的默认档位放在同一页 */}
+              <ModelsSetting />
             </>
-          ) : section === 'models' ? (
-            <ModelsSetting />
           ) : section === 'provider' ? (
             <>
               <ProviderSetting editor={apiKeyEditor} />
@@ -693,7 +687,7 @@ const EFFORT_LABELS: Record<EffortLevel, TranslationKey> = {
 const MISSING = '—'
 
 /**
- * 模型：默认模型与默认思考深度。
+ * 默认模型与默认思考深度：挂在「个性化」末尾。
  * 这里改的是新会话的默认值，单个对话仍可在输入框的模型选择里覆盖。
  */
 const ModelsSetting = () => {

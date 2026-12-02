@@ -20,7 +20,7 @@ import {
   resolveViewport,
   shouldDropFocus,
 } from '../src/app/viewport/geom.ts'
-import { enterSendsFor } from '../src/app/viewport/inputMode.ts'
+import { enterSendsFor, isAppleTouchDevice } from '../src/app/viewport/inputMode.ts'
 import { createCompositionTracker, isImeSettling } from '../src/utils/imeEnter.ts'
 
 /** 固定种子的伪随机：同一条属性每次都撞同一批输入，失败可复现 */
@@ -154,19 +154,63 @@ test('属性：isKeyboardUp 与键盘占位同一门槛', () => {
   }
 })
 
-test('属性：只有「键盘从开到关 + 焦点在本帧可编辑元素上」才主动失焦', () => {
+test('属性：只有「键盘从开到关 + 焦点在本帧可编辑元素上 + 布局视口没跟着变」才主动失焦', () => {
   for (let i = 0; i < CASES; i++) {
     const keyboardUp = rng() < 0.5
     const wasKeyboardUp = rng() < 0.5
     const activeEditableInside = rng() < 0.5
-    const drop = shouldDropFocus({ keyboardUp, wasKeyboardUp, activeEditableInside })
-    assert.equal(drop, wasKeyboardUp && !keyboardUp && activeEditableInside)
+    const layoutResized = rng() < 0.5
+    const drop = shouldDropFocus({ keyboardUp, wasKeyboardUp, activeEditableInside, layoutResized })
+    assert.equal(drop, wasKeyboardUp && !keyboardUp && activeEditableInside && !layoutResized)
     if (drop) {
       // 这条约束是「不许在键盘弹着时、或焦点在别处时抢走焦点」
       assert.equal(wasKeyboardUp && !keyboardUp, true)
       assert.equal(activeEditableInside, true)
+      assert.equal(layoutResized, false)
     }
   }
+})
+
+test('回归：Android adjustResize 的开场握手不得把刚弹起的键盘关掉', () => {
+  // 2026-12-02 Android 16 真机：视觉视口先缩、布局视口后缩，两帧拼成「键盘从开到关」
+  // (844,844) → (844,430) → (430,430)
+  const open = shouldDropFocus({
+    keyboardUp: true,
+    wasKeyboardUp: false,
+    activeEditableInside: true,
+    layoutResized: false,
+  })
+  assert.equal(open, false)
+  const settled = shouldDropFocus({
+    keyboardUp: false,
+    wasKeyboardUp: true,
+    activeEditableInside: true,
+    layoutResized: true,
+  })
+  assert.equal(settled, false, '布局视口追平被误判成收键盘，会把键盘关掉')
+
+  // iPad：收键盘时 innerHeight 不变，这条失焦必须保留（0.4.27 的验收口径）
+  assert.equal(
+    shouldDropFocus({
+      keyboardUp: false,
+      wasKeyboardUp: true,
+      activeEditableInside: true,
+      layoutResized: false,
+    }),
+    true
+  )
+})
+
+test('属性：Apple 触屏判定（iPhone / iPad / iPad 桌面布局），其余一律不算', () => {
+  // iOS / iPadOS 上所有浏览器都是 WebKit，vendor 恒为 Apple
+  assert.equal(isAppleTouchDevice('Apple Computer, Inc.', 'iPhone', 5), true)
+  // iPad 桌面布局：平台报 MacIntel，靠触摸点认出来
+  assert.equal(isAppleTouchDevice('Apple Computer, Inc.', 'MacIntel', 5), true)
+  assert.equal(isAppleTouchDevice('Apple Computer, Inc.', 'MacIntel', 0), true)
+  // Android / Windows 触屏：都不该走 Safari 那条手动聚焦
+  assert.equal(isAppleTouchDevice('Google Inc.', 'Linux armv8l', 5), false)
+  assert.equal(isAppleTouchDevice('', 'Win32', 10), false)
+  assert.equal(isAppleTouchDevice('Google Inc.', 'Win32', 10), false)
 })
 
 test('属性：帧高度样式绝不写成 0 或 NaN（0.4.25 那次塌屏）', () => {

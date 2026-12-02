@@ -10,7 +10,7 @@ import {
 import { setSearch, useSettings } from '../../services/settings.js'
 import { acceptsImages } from '../../services/models/parse.js'
 import { findModel } from '../../services/models/store.js'
-import { useEnterSends, useIsMobile, useTouchFirst } from '../../app/viewport.js'
+import { isAppleTouch, useEnterSends, useIsMobile, useTouchFirst } from '../../app/viewport.js'
 import { useImeEnter } from '../base/useImeEnter.js'
 import { sendMessage, sessionPrefsFor, stopReply, useChatStore } from '../../services/chat/store.js'
 import {
@@ -232,11 +232,20 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           disabled={importingHistory}
           value={text}
           onChange={(event) => setText(event.target.value)}
+          // 键盘相关的诊断留痕：真机上键盘被关掉时，能分清是浏览器失焦还是引擎主动失焦
+          onFocus={() => logDiagnostic('focus', '输入框获得焦点')}
+          onBlur={() => logDiagnostic('focus', '输入框失焦')}
           onCompositionStart={ime.onCompositionStart}
           onCompositionEnd={ime.onCompositionEnd}
           onMouseDown={(event) => {
-            // 首次点击时手动聚焦，避免 Safari 把整个页面滚到输入框位置。
-            if (isMobile && event.button === 0 && document.activeElement !== event.currentTarget) {
+            // 只有 Apple 触屏需要这段：手动聚焦是为了避免 Safari 把整页滚到输入框位置。
+            // Android 交回浏览器原生聚焦——手动 focus + preventDefault 会绕开原生路径，
+            // 是软键盘「弹一下又收回去」的可疑来源之一。
+            if (
+              isAppleTouch() &&
+              event.button === 0 &&
+              document.activeElement !== event.currentTarget
+            ) {
               event.preventDefault()
               event.currentTarget.focus({ preventScroll: true })
             }

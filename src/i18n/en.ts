@@ -328,7 +328,6 @@ export const en = {
   modelPickerEffortTitle: 'Thinking depth',
   modelPickerEffortHint: 'This model has no thinking levels; only Off is available.',
   modelImageUnsupported: 'The current model ({model}) does not accept images. Switch to a model that does.',
-  settingsModelsOptionLabel: 'Models',
   settingsProviderOptionLabel: 'Provider',
   settingsDefaultModel: 'Default model',
   settingsDefaultModelDesc: 'Used by new chats; each chat can override it',

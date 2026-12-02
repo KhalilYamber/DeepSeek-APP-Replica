@@ -309,7 +309,6 @@ export const zh = {
   modelPickerEffortTitle: '思考深度',
   modelPickerEffortHint: '这个模型不支持思考档位，只能用「关闭」',
   modelImageUnsupported: '当前模型（{model}）不支持图片，请换一个支持图片的模型',
-  settingsModelsOptionLabel: '模型',
   settingsProviderOptionLabel: '供应商',
   settingsDefaultModel: '默认模型',
   settingsDefaultModelDesc: '新对话默认使用；单个对话里可以再改',

@@ -11,8 +11,8 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 仓库根：`D:\GitHub_place\projects\DeepSeek 复刻APP\chat-demo`（git 仓库，remote 指向 GitHub `KhalilYamber/DeepSeek-APP-Replica`）
 - 标准启动路径：`./init.ps1`（依赖同步 + 六道门：type / lint / test / build / 产物齐全 / 内核兼容）
 - 标准验证路径：`pnpm test`；完整跑 `./init.ps1`
-- 当前功能账：**67 条**（2026-12-02 新增 model-001：模型清单来自 `/models`、四档推理、三层设置、能力表只在供应商、贴图拦截；标 inferred）
-- 未发版的改动：应用内看图 + APK 相册选图（§ Session 042/043）；模型选择与推理档位（§ Session 044）。版本号已提到 0.4.29，但 APK、tag、Release 都没动
+- 当前功能账：**68 条**（2026-12-02：model-001 模型清单/四档推理/三层设置；keyboard-002 Android 16 键盘误关；均标 inferred）
+- 未发版的改动：应用内看图 + APK 相册选图（§ Session 042/043）；模型选择与推理档位（§ Session 044）；Android 键盘 / 卡片出界 / 设置并入个性化（§ Session 046）。版本号已提到 0.4.30；APK 只打了验收包，tag 与 Release 都没动
 - 当前 blocker：无
 - 应用显示名：**DS Echo**（0.4.3 起；仓库名与 `appId` 不变，见 ARCHITECTURE 决策 23）
 - 最近发布：**v0.4.18**（2026-11-22，Latest）——字号四档、头像裁剪、对话背景、设置页分栏、草稿跨刷新保留。Release 含 `DS-Echo-0.4.18-20261121-debug.apk`（6,423,522 字节 / `versionCode 418`），CI run 44910342154 全绿（含 Pages 发布）。**这一版没动数据库**，仍是库 13，可退回 0.4.17
@@ -1054,4 +1054,22 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 已知风险或未解决问题：`src/services/contextWindow.ts` 仍是死代码（`UsageBar` 已不读它），连同 `test/context-window.test.ts` 建议下一轮单独删；`ModelPicker` 在模型 id 不在清单里时卡片仍按「无档位」渲染（只剩关闭可点），与芯片显示的 id 并排看略矛盾，属未知能力的边角，未动
 - 下一步最佳动作：真机验芯片截断与卡片位置；若接口后续按会话下发模型权限，把清单缓存钥匙从「Key」扩到「Key + 会话」。
 - 2026-12-02 应要求打了一个**未发版**的验收包（不推 tag、不发 Release）：`release/DS-Echo-0.4.29-20261202-debug.apk`（**10,460,133 字节**，SHA256 `6777CD055264BE1A38469F72ECB5CB948272CB995A26FBF4D642A0DFD7B04ADE`，versionCode **429** / versionName **0.4.29**，包名 `com.yang.adeepseek`）。包内核对：`assets/public/static/js/main.eae528da.js` 与 `dist` 同名文件 SHA256 一致（`60D52DEB…A9954`）；`capacitor.config.json` 的 appName 为 `DS Echo`；aapt badging 的权限含 `READ_MEDIA_IMAGES` 与 `RECORD_AUDIO`；全量产物扫 `\bsk-` 只命中上游 CSS 类名 `own-task-*`，没有 Key。构建链：`pnpm build` → `cap sync`（6 个插件）→ `gradlew assembleDebug`（JAVA_HOME=D:\jdk21，2m12s）。
+
+### Session 046
+
+- 日期：2026-12-02（作者验收 0.4.29 APK 的反馈）
+- 本轮目标：修三处真机问题——Android 16 键盘一闪就收、模型卡片横向出界、设置里的独立「模型」页并入「个性化」；修完给 0.4.30 验收包
+- 根因与改法：
+  - **键盘**：AndroidManifest 的 `adjustResize` + viewport 的 `interactive-widget=resizes-content` 让布局视口跟着键盘变矮；0.4.27 为 iPad 加的「键盘收起就主动失焦」用 `innerHeight − visualViewport.height ≥ 120` 判断键盘，键盘弹起时视觉视口先缩、布局视口后缩，两帧拼成「开→关」→ 误 blur，键盘被自己关掉。改法：`shouldDropFocus` 增加 `layoutResized`（相邻两帧 innerHeight 变化 > 2px 时不失焦）；`ChatInput` 的 mousedown 手动聚焦只在 Apple 触屏执行（按 `navigator.vendor`，不嗅 UA），Android 交回原生聚焦；引擎与输入框各记键盘/焦点诊断，便于下次定位。
+  - **卡片**：`ModelPicker` 传了 `maxHeight`，`anchored.ts` 的该分支只做右对齐、忽略 `align: 'start'`，芯片靠左时卡片左边缘为负（实测 -164）。改法：不再走该分支，CSS 限高 `width: 320px / max-width: calc(100vw − 24px) / max-height: 45vh`，定位走「按实际尺寸摆放 + 水平收口」；无 maxHeight 分支补顶边夹取。
+  - **设置**：删独立「模型」导航与分支，默认模型/默认思考深度移到「个性化」末尾，导航恢复四项。
+- 运行过的验证：
+  - `pnpm type` / `pnpm lint`（0 警告 0 错误，173 文件）/ `pnpm test`（**310 条**）/ `pnpm build` 全绿；`scan-compat` error 0 / hint 1 / info 9 / 豁免 0
+  - `_probe/keyboard-frame.mjs` **23/23**（新增 Android 握手与 iPad 收键盘两场景）；变异验证：去掉 `!layoutResized` → 「布局视口追平后仍不丢焦点」变 **FAIL（activeElement=BODY）**
+  - `_probe/model-picker.mjs` **36/36**（主页与会话页各一条「卡片四边都在视口内」）；变异验证：加回 `maxHeight` → 两条报 **left −164.39 / −175.67**
+  - `_probe/model-settings.mjs` **46/46**（导航四项、无独立模型页、两行在个性化里）
+  - 回归：`usage-bar` 8/8、`personalize` 9/9
+- **未验证（必须记清，不算通过）**：Android 16 真机上键盘是否真的稳定（只有等价环境与变异证据）；卡片在真机上的观感；iPad 0.4.27 那条验收是否仍成立（判据只在 innerHeight 不变时触发，理论等价，未复验）。
+- 已知风险：若真机仍收键盘，诊断面板的 `keyboard` / `focus` 记录会指出是引擎主动失焦、浏览器失焦，还是系统边到边遮挡；下一轮按记录处理，不再猜。
+- 下一步：作者在 0.4.30 APK 上复验键盘、卡片与设置导航。
 

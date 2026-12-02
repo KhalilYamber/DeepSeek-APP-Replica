@@ -8,6 +8,7 @@ import {
 } from './geom.js'
 import type { Calibration, ViewportDecision, ViewportReading } from './geom.js'
 import { readViewport } from './read.js'
+import { logDiagnostic } from '../../services/diagnostics.js'
 
 /**
  * 视觉视口的单例运行时。
@@ -129,6 +130,7 @@ export const apply = () => {
   const reading = readViewport()
   const decision = resolveViewport(reading, calibration)
   const wasKeyboardUp = snapshot ? isKeyboardUp(snapshot.reading) : false
+  const previousInnerHeight = snapshot?.reading.innerHeight
   snapshot = { reading, decision, calibration, at: Date.now() }
 
   if (decision.mode === 'keep') {
@@ -147,9 +149,20 @@ export const apply = () => {
 
   // 键盘刚弹起：等动画走完再标定一次，避免量到动画中间态
   const keyboardUp = isKeyboardUp(reading)
+  // 布局视口是否也动了：Android adjustResize 会，iOS 不会
+  const layoutResized =
+    previousInnerHeight !== undefined && Math.abs(reading.innerHeight - previousInnerHeight) > 2
   if (keyboardUp && !wasKeyboardUp) {
     window.clearTimeout(calibrateTimer)
     calibrateTimer = window.setTimeout(recalibrate, CALIBRATE_DELAY_MS)
+  }
+  if (keyboardUp !== wasKeyboardUp) {
+    logDiagnostic(
+      'keyboard',
+      `${keyboardUp ? '弹起' : '收起'} inner=${Math.round(reading.innerHeight)} visual=${Math.round(
+        reading.visualHeight ?? 0
+      )} 模式=${decision.mode} 布局变化=${layoutResized ? '是' : '否'}`
+    )
   }
 
   // 键盘收起时把输入框的焦点一并放掉（判据在 geom.shouldDropFocus）。
@@ -161,7 +174,13 @@ export const apply = () => {
       frame.contains(active) &&
       (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')
   )
-  if (shouldDropFocus({ keyboardUp, wasKeyboardUp, activeEditableInside })) {
+  if (shouldDropFocus({ keyboardUp, wasKeyboardUp, activeEditableInside, layoutResized })) {
+    logDiagnostic(
+      'keyboard',
+      `主动失焦 inner=${Math.round(reading.innerHeight)} visual=${Math.round(
+        reading.visualHeight ?? 0
+      )}`
+    )
     active?.blur()
   }
 

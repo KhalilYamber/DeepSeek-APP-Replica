@@ -55,10 +55,10 @@ export const ModelPicker = ({ sessionId }: { sessionId: string | null }) => {
   const levels = pickEffortLevels(current)
   const overridden = Boolean(prefs?.model || prefs?.effort)
   const close = () => setOpen(false)
-  // 输入区在屏幕底部，优先向上展开
+  // 输入区在屏幕底部，优先向上展开。高度上限交给 CSS，定位走按实际尺寸摆放 + 水平收口的分支
   const { anchorRef, floatingRef, position } = useAnchoredPosition<HTMLButtonElement, HTMLDivElement>(
     open,
-    { side: 'top', align: 'start', maxHeight: 420, minSpace: 200 }
+    { side: 'top', align: 'start', offset: 6 }
   )
   useDismiss(open, [anchorRef, floatingRef], close)
 
