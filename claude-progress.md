@@ -1052,5 +1052,6 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - **未验证（必须记清，不算通过）**：真机与真实 `/models` 仍未验（与上一轮相同）；三条修复都在等价环境（本机 Chrome 157 无头 + CDP 桩）里验过，不等于真机。
 - 已记录证据：`feature_list.json` 的 `model-001`（追加属性测试与探针条目）；`CHANGELOG.md` 的「修复 — 复审修掉三处」
 - 已知风险或未解决问题：`src/services/contextWindow.ts` 仍是死代码（`UsageBar` 已不读它），连同 `test/context-window.test.ts` 建议下一轮单独删；`ModelPicker` 在模型 id 不在清单里时卡片仍按「无档位」渲染（只剩关闭可点），与芯片显示的 id 并排看略矛盾，属未知能力的边角，未动
-- 下一步最佳动作：真机验芯片截断与卡片位置；若接口后续按会话下发模型权限，把清单缓存钥匙从「Key」扩到「Key + 会话」。本轮**没有打 APK、没有推 tag、没有发 Release**。
+- 下一步最佳动作：真机验芯片截断与卡片位置；若接口后续按会话下发模型权限，把清单缓存钥匙从「Key」扩到「Key + 会话」。
+- 2026-12-02 应要求打了一个**未发版**的验收包（不推 tag、不发 Release）：`release/DS-Echo-0.4.29-20261202-debug.apk`（**10,460,133 字节**，SHA256 `6777CD055264BE1A38469F72ECB5CB948272CB995A26FBF4D642A0DFD7B04ADE`，versionCode **429** / versionName **0.4.29**，包名 `com.yang.adeepseek`）。包内核对：`assets/public/static/js/main.eae528da.js` 与 `dist` 同名文件 SHA256 一致（`60D52DEB…A9954`）；`capacitor.config.json` 的 appName 为 `DS Echo`；aapt badging 的权限含 `READ_MEDIA_IMAGES` 与 `RECORD_AUDIO`；全量产物扫 `\bsk-` 只命中上游 CSS 类名 `own-task-*`，没有 Key。构建链：`pnpm build` → `cap sync`（6 个插件）→ `gradlew assembleDebug`（JAVA_HOME=D:\jdk21，2m12s）。
 
