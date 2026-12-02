@@ -4,6 +4,16 @@
 
 ## [未发布]
 
+### 修复（第二轮）— Android 键盘误关：按宿主行为学习，不再靠逐帧差值
+
+- **0.4.30 为什么没修好**：真机日志是「弹起 inner=504 visual=222 布局变化=是 → 收起 inner=504 visual=505 布局变化=否 → 主动失焦」。弹起帧布局视口从 787 压到 504；收敛帧 inner 从 504 到 504、没变，却把 visual=505 读成了「键盘收起」。`layoutResized` 看的是相邻两帧有没有变，恰好在这一帧看不见变化，于是 blur 还是执行了。
+- **根因**：在「键盘会压矮布局视口」的宿主上，键盘是否存在已经写在 `innerHeight` 里；视觉视口回到全高只是布局收敛，不是键盘收起。逐帧差值是错的粒度。
+- **改法**：`resizesLayoutForKeyboard` 学宿主性格——键盘参与（本帧或上一帧弹着）且布局视口一次压矮至少 120px，就记下「这台宿主会压布局视口」，本页生命周期内不再主动失焦；`shouldDropFocus` 增加 `hostResizesLayout` 输入。iPad 收键盘时 innerHeight 不变，0.4.27 那条失焦原样保留。
+- **诊断**：`keyboard` 开合与「主动失焦」日志补 `hasFocus` 与宿主标记。若真机仍收键盘而日志里没有「主动失焦」，就能确定不是网页层 blur 的，下一步转 WebView/IME 与边到边 insets。
+- **证据**：`_probe/keyboard-frame.mjs` **26/26**，新增「视觉视口收敛帧」场景复现 0.4.30 的日志形状（布局一次压到 415、视觉视口随后回到 416）；变异验证——去掉 `!hostResizesLayout` 后该条立刻 **FAIL（activeElement=BODY）**，恢复即 26/26。`test/regressions.property.test.ts` **23 条**（新增宿主学习属性 + 收敛回归）；全量 **314 条**。
+- `pnpm type` / `pnpm lint`（0 警告 0 错误，173 文件）/ `pnpm test`（314 条）/ `pnpm build` 全绿；`scan-compat` error 0 / hint 1 / info 9；`ime-enter` 13/13、`draft-persist` 4/4。
+- 版本号 0.4.30 → **0.4.31**；只打 debug 验收包，**没推 tag、没发 Release**。
+- 未验：Android 16 真机上键盘是否稳定（仍是等价环境与变异证据）；若仍复现，按上一条诊断口径转原生层。
 ### 修复 — Android 16 键盘一闪就收 / 模型卡片出界 / 设置模型页
 
 - **键盘一闪就收**：Android 16 真机点输入框，软键盘弹出一下又自己缩回去。根因是两条链撞在一起：`adjustResize` 与 `interactive-widget=resizes-content` 让布局视口跟着键盘变矮；而 0.4.27 为 iPad 加的「键盘收起时主动失焦」用 `innerHeight - visualViewport.height ≥ 120` 判断键盘，键盘弹起时视觉视口先缩、布局视口后缩，两帧拼起来正好是「占位从有到无」——被误判成收起，把刚弹出的键盘 `blur()` 掉了。

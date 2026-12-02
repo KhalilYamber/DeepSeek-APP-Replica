@@ -575,6 +575,8 @@ APK（使用者拿自己的 API Key 运行）
 
 **补记（2026-12-02，Android 16）**：0.4.27 加的「键盘收起时主动失焦」只适用于 innerHeight 不随键盘变化的宿主（iOS）。Android 的 adjustResize + interactive-widget=resizes-content 会让布局视口跟着键盘变矮，键盘弹起的过程在引擎看来正好是「占位从有到无」，于是被误判成收起、把刚弹出的键盘 blur 掉。判据因此加了 layoutResized：相邻两帧 innerHeight 变化超过 2px 时一律不主动失焦。真机证据在 docs/known-devices.md。
 
+**补记（2026-12-02，Android 16，第二轮）**：0.4.30 的 layoutResized 仍不够。真机日志显示弹起帧 inner 787→504（有变化），收敛帧 inner 504→504（没变化）而视觉视口回到 505，恰好绕过了「相邻两帧有没有变」这条闸。结论是：在会压矮布局视口的宿主上，键盘是否存在写在 innerHeight 里，视觉视口回到全高只是布局收敛。因此判据改成宿主级学习：`resizesLayoutForKeyboard` 在键盘参与且布局视口一次压矮 ≥120px 时把 hostResizesLayout 置真，本页生命周期内一律不主动失焦；iPad 不压布局视口，原失焦保留。诊断同时记录 hasFocus，用来区分「网页层 blur」与「IME 自己收」。
+
 ## 决策 39：带 blob 的可视内容不进 WebView 导航，改在应用内画一层
 
 **问题**：APK 里点自己发出的图片，整个应用被换成一张原始尺寸的大图，返回后落在一个新对话里，正在流式输出的回复也断了。

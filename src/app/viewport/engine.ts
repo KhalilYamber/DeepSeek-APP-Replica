@@ -4,6 +4,7 @@ import {
   isKeyboardUp,
   markerOffsetInFrame,
   resolveViewport,
+  resizesLayoutForKeyboard,
   shouldDropFocus,
 } from './geom.js'
 import type { Calibration, ViewportDecision, ViewportReading } from './geom.js'
@@ -39,6 +40,8 @@ let watchTimer = 0
 let rafId = 0
 let calibrateTimer = 0
 let detachEvents: (() => void) | null = null
+/** 这台宿主会不会在键盘弹起时把布局视口一起压矮（Android adjustResize 一类），会的话永不主动失焦 */
+let hostResizesLayout = false
 
 const setStyle = (name: string, value: string) => {
   if (!frame) {
@@ -152,6 +155,16 @@ export const apply = () => {
   // 布局视口是否也动了：Android adjustResize 会，iOS 不会
   const layoutResized =
     previousInnerHeight !== undefined && Math.abs(reading.innerHeight - previousInnerHeight) > 2
+  if (
+    resizesLayoutForKeyboard({
+      keyboardUp,
+      wasKeyboardUp,
+      previousInnerHeight,
+      innerHeight: reading.innerHeight,
+    })
+  ) {
+    hostResizesLayout = true
+  }
   if (keyboardUp && !wasKeyboardUp) {
     window.clearTimeout(calibrateTimer)
     calibrateTimer = window.setTimeout(recalibrate, CALIBRATE_DELAY_MS)
@@ -161,7 +174,7 @@ export const apply = () => {
       'keyboard',
       `${keyboardUp ? '弹起' : '收起'} inner=${Math.round(reading.innerHeight)} visual=${Math.round(
         reading.visualHeight ?? 0
-      )} 模式=${decision.mode} 布局变化=${layoutResized ? '是' : '否'}`
+      )} 模式=${decision.mode} 布局变化=${layoutResized ? '是' : '否'} hasFocus=${document.hasFocus()}`
     )
   }
 
@@ -174,12 +187,20 @@ export const apply = () => {
       frame.contains(active) &&
       (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')
   )
-  if (shouldDropFocus({ keyboardUp, wasKeyboardUp, activeEditableInside, layoutResized })) {
+  if (
+    shouldDropFocus({
+      keyboardUp,
+      wasKeyboardUp,
+      activeEditableInside,
+      layoutResized,
+      hostResizesLayout,
+    })
+  ) {
     logDiagnostic(
       'keyboard',
       `主动失焦 inner=${Math.round(reading.innerHeight)} visual=${Math.round(
         reading.visualHeight ?? 0
-      )}`
+      )} hostResizes=${hostResizesLayout ? '是' : '否'} hasFocus=${document.hasFocus()}`
     )
     active?.blur()
   }
@@ -199,6 +220,7 @@ const schedule = () => {
 
 export const attachViewport = (element: HTMLElement) => {
   frame = element
+  hostResizesLayout = false
   const viewport = window.visualViewport
 
   viewport?.addEventListener('resize', schedule)

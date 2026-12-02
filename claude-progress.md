@@ -12,7 +12,7 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 标准启动路径：`./init.ps1`（依赖同步 + 六道门：type / lint / test / build / 产物齐全 / 内核兼容）
 - 标准验证路径：`pnpm test`；完整跑 `./init.ps1`
 - 当前功能账：**68 条**（2026-12-02：model-001 模型清单/四档推理/三层设置；keyboard-002 Android 16 键盘误关；均标 inferred）
-- 未发版的改动：应用内看图 + APK 相册选图（§ Session 042/043）；模型选择与推理档位（§ Session 044）；Android 键盘 / 卡片出界 / 设置并入个性化（§ Session 046）。版本号已提到 0.4.30；APK 只打了验收包，tag 与 Release 都没动
+- 未发版的改动：应用内看图 + APK 相册选图（§ Session 042/043）；模型选择与推理档位（§ Session 044）；Android 键盘 / 卡片出界 / 设置并入个性化（§ Session 046）；键盘二轮「宿主压布局视口就不失焦」（§ Session 047）。版本号已提到 0.4.31；APK 只打了验收包，tag 与 Release 都没动
 - 当前 blocker：无
 - 应用显示名：**DS Echo**（0.4.3 起；仓库名与 `appId` 不变，见 ARCHITECTURE 决策 23）
 - 最近发布：**v0.4.18**（2026-11-22，Latest）——字号四档、头像裁剪、对话背景、设置页分栏、草稿跨刷新保留。Release 含 `DS-Echo-0.4.18-20261121-debug.apk`（6,423,522 字节 / `versionCode 418`），CI run 44910342154 全绿（含 Pages 发布）。**这一版没动数据库**，仍是库 13，可退回 0.4.17
@@ -1076,4 +1076,26 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 2026-12-02 验收包（未发版）：`release/DS-Echo-0.4.30-20261202-debug.apk`（**10,460,317 字节**，SHA256 `89BFC963E956B2FE9F00521076A813741FD9150E524A58C6799A1F9AD44DD3D2`，versionCode **430** / versionName **0.4.30**）。包内 `assets/public/static/js/main.038ceb67.js` 与 `dist` 同名文件 SHA256 一致（`89A4A680…3870E`）；`cap sync` 认出 6 个插件；未推 tag、未发 Release。
 
 - 2026-12-02 复审与重打包（作者要求「解开 APK、debug、每个 bug 一条属性测试、重新打包」）：包内核对——11 个 dex、`assets/public` 含 `LICENSE` / `LICENSE-upstream` / `NOTICE`、`capacitor.plugins.json` 6 个插件、Manifest 的 `adjustResize` 与三项权限都在、`sk-` 扫描无命中、包内 main.js 与 dist 哈希一致；产品代码复审 **0 处需改**，补三条静态守卫属性测试（卡片不得走 maxHeight 分支 / 设置不得有独立模型页 / 手动聚焦只判 Apple 触屏），`regressions.property.test.ts` 22 条、全量 **313 条**；重打包得到与上一包**字节一致**的 APK（10,460,317 字节，SHA256 `89BF…DD3D2`），说明本轮只动了测试与文档。
+
+### Session 047
+
+- 日期：2026-12-02（0.4.30 真机复验：卡片与设置通过，键盘仍一闪就收）
+- 本轮目标：从 0.4.30 真机日志定位键盘误关的第二层原因，修掉并重打 0.4.31 验收包
+- 日志拆帧（作者 16:40 提供）：`keyboard 弹起 inner=504 visual=222 布局变化=是` → `keyboard 收起 inner=504 visual=505 布局变化=否` → `主动失焦` → `focus 失焦`
+  - 点之前页面 787 高；弹起帧布局视口被 adjustResize 压到 504（所以布局变化=是）
+  - 收敛帧 inner 仍是 504（布局变化=否），视觉视口回到 505（= inner + 1）；引擎把「视觉视口回到全高」读成键盘收起
+  - 0.4.30 的 layoutResized 看的是相邻两帧差值，收敛帧恰好没差值，闸门没拦住，blur 执行，键盘才真的关掉
+- 根因：在「键盘会压矮布局视口」的宿主上，键盘是否存在写在 innerHeight 里；视觉视口回到全高只是布局收敛。逐帧差值是错的粒度
+- 改法：
+  - `geom.ts` 新增 `resizesLayoutForKeyboard`：键盘参与（本帧或上一帧弹着）且布局视口一次压矮 ≥120px 即为真
+  - `shouldDropFocus` 增加 `hostResizesLayout`，为真时永不主动失焦；引擎在页面生命周期内 sticky 记下这个宿主性格
+  - iPad 不压布局视口，0.4.27 的收键盘失焦原样保留
+  - 诊断的 keyboard 开合与主动失焦日志补 `hasFocus` 与宿主标记，下一轮能分清是网页层 blur 还是 IME 自己收
+- 运行过的验证：
+  - `_probe/keyboard-frame.mjs` **26/26**：新增「视觉视口收敛帧」场景（740/740 → 415/222 → 415/416），Android 全程保持 TEXTAREA；iPad 收键盘仍变 BODY
+  - 变异验证：去掉 `!hostResizesLayout` 后，收敛帧立刻 **FAIL（activeElement=BODY）**，恢复即 26/26
+  - `test/regressions.property.test.ts` **23 条**（宿主学习属性 + 收敛序列回归）；全量 **314 条**
+  - `pnpm type` / `pnpm lint`（0 警告 0 错误，173 文件）/ `pnpm build` / `scan-compat`（error 0 / hint 1 / info 9）全绿；`ime-enter` 13/13、`draft-persist` 4/4
+- 交付：`release/DS-Echo-0.4.31-20261202-debug.apk`（**10,460,481 字节**，SHA256 `D6D19106306BAC8221C6F9173435DF2D88DBCCFAAF4637861F3549641B9A85A1`，versionCode **431** / versionName **0.4.31**）；同一份已复制到作者指定成果目录 `D:\桌面_DeskBox\AI产出文件、其他相关\DeepSeek复刻\`（只放 APK，其余材料留在仓库）。包内 `assets/public/static/js/main.1972a97d.js` 与 dist 同名文件哈希一致（`D6F66C26…E601B`）。未推 tag、未发 Release
+- **未验证**：Android 16 真机键盘是否稳定（仍只有等价环境与变异证据）。若仍收键盘且诊断面板没有「主动失焦」，即可判定不是网页层 blur，下一步转 WebView/IME 与边到边 insets
 

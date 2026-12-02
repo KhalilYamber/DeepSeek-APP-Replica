@@ -18,6 +18,7 @@ import {
   keyboardInset,
   markerOffsetInFrame,
   resolveViewport,
+  resizesLayoutForKeyboard,
   shouldDropFocus,
 } from '../src/app/viewport/geom.ts'
 import { enterSendsFor, isAppleTouchDevice } from '../src/app/viewport/inputMode.ts'
@@ -154,51 +155,71 @@ test('属性：isKeyboardUp 与键盘占位同一门槛', () => {
   }
 })
 
-test('属性：只有「键盘从开到关 + 焦点在本帧可编辑元素上 + 布局视口没跟着变」才主动失焦', () => {
+test('属性：只有「键盘从开到关 + 焦点在本帧可编辑元素上 + 布局视口没跟着变 + 宿主不压布局视口」才主动失焦', () => {
   for (let i = 0; i < CASES; i++) {
     const keyboardUp = rng() < 0.5
     const wasKeyboardUp = rng() < 0.5
     const activeEditableInside = rng() < 0.5
     const layoutResized = rng() < 0.5
-    const drop = shouldDropFocus({ keyboardUp, wasKeyboardUp, activeEditableInside, layoutResized })
-    assert.equal(drop, wasKeyboardUp && !keyboardUp && activeEditableInside && !layoutResized)
+    const hostResizesLayout = rng() < 0.5
+    const drop = shouldDropFocus({
+      keyboardUp,
+      wasKeyboardUp,
+      activeEditableInside,
+      layoutResized,
+      hostResizesLayout,
+    })
+    assert.equal(
+      drop,
+      wasKeyboardUp && !keyboardUp && activeEditableInside && !layoutResized && !hostResizesLayout
+    )
     if (drop) {
       // 这条约束是「不许在键盘弹着时、或焦点在别处时抢走焦点」
       assert.equal(wasKeyboardUp && !keyboardUp, true)
       assert.equal(activeEditableInside, true)
       assert.equal(layoutResized, false)
+      assert.equal(hostResizesLayout, false)
     }
   }
 })
 
-test('回归：Android adjustResize 的开场握手不得把刚弹起的键盘关掉', () => {
-  // 2026-12-02 Android 16 真机：视觉视口先缩、布局视口后缩，两帧拼成「键盘从开到关」
-  // (844,844) → (844,430) → (430,430)
-  const open = shouldDropFocus({
-    keyboardUp: true,
-    wasKeyboardUp: false,
-    activeEditableInside: true,
-    layoutResized: false,
-  })
-  assert.equal(open, false)
-  const settled = shouldDropFocus({
-    keyboardUp: false,
-    wasKeyboardUp: true,
-    activeEditableInside: true,
-    layoutResized: true,
-  })
-  assert.equal(settled, false, '布局视口追平被误判成收键盘，会把键盘关掉')
+test('属性：只有键盘参与、且布局视口一次压矮至少 120px，才记成「会压布局视口的宿主」', () => {
+  for (let i = 0; i < CASES; i++) {
+    const keyboardUp = rng() < 0.5
+    const wasKeyboardUp = rng() < 0.5
+    const previousInnerHeight = rng() < 0.2 ? undefined : int(200, 1600)
+    const innerHeight = int(200, 1600)
+    const learned = resizesLayoutForKeyboard({
+      keyboardUp,
+      wasKeyboardUp,
+      previousInnerHeight,
+      innerHeight,
+    })
+    const expected =
+      (keyboardUp || wasKeyboardUp) &&
+      previousInnerHeight !== undefined &&
+      previousInnerHeight - innerHeight >= 120
+    assert.equal(learned, expected)
+    if (learned) {
+      assert.equal(keyboardUp || wasKeyboardUp, true)
+      assert.equal(previousInnerHeight - innerHeight >= 120, true)
+    }
+  }
+})
 
-  // iPad：收键盘时 innerHeight 不变，这条失焦必须保留（0.4.27 的验收口径）
+test('回归：Android 收敛那一帧不得被当成收键盘，iPad 那条失焦仍须保留', () => {
+  // 2026-12-02 Android 16 真机日志：键盘弹起后 inner 787 → 504，视觉视口 222 → 505（= inner + 1）
+  // 收敛帧 inner 不变（layoutResized = false），0.4.30 就是在这里误判并 blur 的
+  const settle = { keyboardUp: false, wasKeyboardUp: true, activeEditableInside: true }
+  assert.equal(resizesLayoutForKeyboard({ keyboardUp: true, wasKeyboardUp: false, previousInnerHeight: 787, innerHeight: 504 }), true)
   assert.equal(
-    shouldDropFocus({
-      keyboardUp: false,
-      wasKeyboardUp: true,
-      activeEditableInside: true,
-      layoutResized: false,
-    }),
-    true
+    shouldDropFocus({ ...settle, layoutResized: false, hostResizesLayout: true }),
+    false,
+    '宿主会把键盘算进布局视口时，收敛帧不是键盘收起，绝不能抢焦点'
   )
+  // 同一组读数若宿主不压布局视口（iPad），这条失焦必须保留（0.4.27 的验收口径）
+  assert.equal(resizesLayoutForKeyboard({ keyboardUp: true, wasKeyboardUp: false, previousInnerHeight: 740, innerHeight: 740 }), false)
+  assert.equal(shouldDropFocus({ ...settle, layoutResized: false, hostResizesLayout: false }), true)
 })
 
 test('属性：Apple 触屏判定（iPhone / iPad / iPad 桌面布局），其余一律不算', () => {

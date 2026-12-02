@@ -187,12 +187,26 @@ const fakeViewport = async (inner, visual) => {
   await sleep(350)
 }
 
+const baseUrl = `http://127.0.0.1:${WEB}/`
+const reloadApp = async () => {
+  await send('Page.navigate', { url: baseUrl })
+  await sleep(2200)
+}
+
+// iPad 模型：收键盘时布局视口不动，必须主动失焦（0.4.27 的验收口径）
 await fakeViewport(740, 740)
 check('输入框能拿到焦点', (await focusTextarea()) === true && (await activeTag()) === 'TEXTAREA')
-// Android 开场：视觉视口先缩，布局视口还没跟
+await fakeViewport(740, 415)
+check('键盘弹起（iPad 模型）', (await activeTag()) === 'TEXTAREA', await activeTag())
+await fakeViewport(740, 740)
+check('iPad 收键盘后主动失焦', (await activeTag()) !== 'TEXTAREA', await activeTag())
+
+// Android 握手：视觉视口先缩、布局视口后缩
+await reloadApp()
+await fakeViewport(740, 740)
+check('重载后输入框能拿到焦点', (await focusTextarea()) === true && (await activeTag()) === 'TEXTAREA')
 await fakeViewport(740, 415)
 check('键盘弹起、布局视口未变时不丢焦点', (await activeTag()) === 'TEXTAREA', await activeTag())
-// 布局视口追平（adjustResize）：旧逻辑会在这里误判成「键盘收起」并 blur
 await fakeViewport(415, 415)
 check(
   '布局视口追平后仍不丢焦点（Android 握手）',
@@ -200,13 +214,18 @@ check(
   await activeTag()
 )
 
-// iPad 模型：收键盘时布局视口不动，必须主动失焦（0.4.27 的验收口径）
+// Android 收敛：0.4.30 真机日志的形状——布局视口一次压到 415，视觉视口随后回到 416（= inner + 1）
+await reloadApp()
 await fakeViewport(740, 740)
-check('收键盘场景重新聚焦', (await focusTextarea()) === true && (await activeTag()) === 'TEXTAREA')
-await fakeViewport(740, 415)
-check('键盘弹起（iPad 模型）', (await activeTag()) === 'TEXTAREA', await activeTag())
-await fakeViewport(740, 740)
-check('iPad 收键盘后主动失焦', (await activeTag()) !== 'TEXTAREA', await activeTag())
+check('收敛场景前重新聚焦', (await focusTextarea()) === true && (await activeTag()) === 'TEXTAREA')
+await fakeViewport(415, 222)
+check('键盘弹起时布局视口已压矮', (await activeTag()) === 'TEXTAREA', await activeTag())
+await fakeViewport(415, 416)
+check(
+  '视觉视口收敛后不丢焦点（Android 收敛帧）',
+  (await activeTag()) === 'TEXTAREA',
+  await activeTag()
+)
 
 // #kbdiag 浮层：只在地址带 hash 时出现，且要能读数
 await send('Page.navigate', { url: `http://127.0.0.1:${WEB}/#kbdiag` })

@@ -167,13 +167,37 @@ export type FocusDropInput = {
   activeEditableInside: boolean
   /** 相对上一帧，布局视口高度是否变化超过 2px */
   layoutResized: boolean
+  /** 这台宿主是否出现过「键盘弹起的同时布局视口被压矮」（Android adjustResize 一类） */
+  hostResizesLayout: boolean
 }
 
 export const shouldDropFocus = (input: FocusDropInput): boolean =>
   input.wasKeyboardUp &&
   !input.keyboardUp &&
   input.activeEditableInside &&
-  !input.layoutResized
+  !input.layoutResized &&
+  !input.hostResizesLayout
+
+/**
+ * 键盘出现的同时，布局视口是不是被压矮了至少一个键盘高度。
+ *
+ * Android 16 真机（2026-12-02）的读数：inner 从 787 掉到 504，键盘收起前后视觉视口报 222 → 505。
+ * 收敛那一帧 inner 不再变化，layoutResized 看不见它，于是「视觉视口回到全高」被误读成键盘收起。
+ * 判据放在宿主这一层：只要键盘参与时布局视口被压矮过，就记下这台宿主的性格，之后不再靠单帧猜。
+ */
+export type LayoutResizeSample = {
+  keyboardUp: boolean
+  wasKeyboardUp: boolean
+  /** 上一帧的布局视口高度；首帧没有 */
+  previousInnerHeight?: number
+  innerHeight: number
+}
+
+export const resizesLayoutForKeyboard = (sample: LayoutResizeSample): boolean =>
+  (sample.keyboardUp || sample.wasKeyboardUp) &&
+  typeof sample.previousInnerHeight === 'number' &&
+  Number.isFinite(sample.previousInnerHeight) &&
+  sample.previousInnerHeight - sample.innerHeight >= KEYBOARD_MIN_INSET
 
 /**
  * 帧高度要写成的内联值。
