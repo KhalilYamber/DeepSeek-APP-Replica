@@ -754,3 +754,76 @@
   word-break: break-all;
   user-select: all;
 }
+
+/* 模型：默认模型与默认思考深度的选择器，长模型名不许把弹窗撑宽 */
+.modelSelect {
+  min-width: 0;
+  max-width: min(240px, 100%);
+}
+
+.effortSelect {
+  max-width: min(160px, 100%);
+}
+
+/* 供应商：API Key 下面的模型能力表 */
+.capabilitySection {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  padding: 12px 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+  box-shadow: inset 0 1px 0 0 var(--dsw-alias-border-l2-darkmode-thin);
+}
+
+/* 标题与刷新按钮：窄屏放不下时换行，不挤压标题 */
+.capabilityHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.refreshArea {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+/* 表格自己横向滚：列多，窄屏上不能把设置弹窗撑宽 */
+.capabilityScroll {
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 8px;
+  overflow-x: auto;
+}
+
+.capabilityTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.capabilityHeadCell {
+  padding: 6px 12px 6px 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-weight: 500;
+  text-align: left;
+}
+
+.capabilityCell {
+  padding: 6px 12px 6px 0;
+  vertical-align: top;
+}
+
+/* 行分隔用单元格的上边框：tr 上的 box-shadow 在部分内核里不画 */
+.capabilityRow td {
+  border-top: 1px solid var(--dsw-alias-border-l2-darkmode-thin);
+}
+
+.capabilityRow:first-child td {
+  border-top: none;
+}

@@ -1,6 +1,6 @@
 {
   "project": "DeepSeek APP Replica（官方 chat-demo 前端 + Capacitor 8 安卓壳）",
-  "last_updated": "2026-12-01",
+  "last_updated": "2026-12-02",
   "rules": {
     "single_active_feature": true,
     "passing_requires_evidence": true,
@@ -15,8 +15,29 @@
     "inferred": "有充分依据（规范推演、等价环境实测、产物检查）但未在目标设备上确认。可以认为大概率是对的，不可以当成已验过。",
     "passing": "要求的验证已通过，证据已记录。只用于不涉及设备行为的条目（静态门、纯逻辑、产物检查）；涉及设备行为的一律用 verified 或 inferred 表示证据等级，不许标 passing。"
   },
-  "note": "清单 66 条（截至本轮看图与相册改动 + 一轮 debug）。口径：涉及设备行为的一律标 verified 或 inferred，不许标 passing——标签只说明「在哪种环境验过」，不说明「大概没问题」。本轮新增 viewer-001（应用内看图）、share-001（文档走系统分享）、picker-001（相册选图）；三条都是 inferred：看图有 19/19 的探针（触摸 + 桌面两档）与 11 条属性/纯函数测试，但真机手势未验；分享与相册只有静态门与产物核对。",
+  "note": "清单 67 条（截至 2026-12-02 的模型选择与推理档位）。口径：涉及设备行为的一律标 verified 或 inferred，不许标 passing——标签只说明「在哪种环境验过」，不说明「大概没问题」。本轮新增 model-001（模型清单来自 /models、四档推理、三层设置、能力表只在供应商、贴图拦截）；标 inferred：探针 26/26 与 36 条纯函数/格式测试都只是等价环境，真实 /models 的 effort 字段、服务端对 output_config.effort 的接受度、真机交互都未验。上一轮的 viewer-001 / share-001 / picker-001 仍是 inferred。",
   "features": [
+    {
+      "id": "model-001",
+      "priority": 1,
+      "area": "settings",
+      "title": "模型选择与推理档位：清单来自 /models，选择分三层",
+      "user_visible_behavior": "输入框左下角显示「模型 · 档位」，点开可以换模型与思考深度（关闭 / 低 / 高 / 最高）。只列当前模型支持的档，不支持的置灰；每个模型各记一份。选择按「会话 > 该模型记住的档 / 设置默认 > 模型默认」逐层回落；欢迎页上先选、再发第一条消息，选择会带进新建的会话。设置里有默认模型、默认思考深度，以及「供应商」一节展示模型能力表并刷新清单。当前模型不接受图片时，选文件 / 拖拽 / 粘贴 / 相册任何入口贴图都会立刻提示。",
+      "status": "inferred",
+      "verification": [
+        "`_probe/model-picker.mjs` **26/26**（headless Chrome 157 / 390×844；`/models` 与 `/messages` 全用 CDP 桩，带 CORS 头）：芯片显示默认模型与默认档；卡片列出三个模型；probe-alpha 四档中关闭/低/高/最高可用；probe-text 最高被禁用；选「最高」后 `chat-demo:effort-by-model` 记为 max；切到纯文本模型贴 1×1 PNG 立刻出现「不支持图片」toast；发送请求体为 `model=probe-text`、`output_config={effort:'high'}`、`thinking.type=enabled`；新会话继承首条消息前的选择；「恢复默认」后回到默认模型与该模型记住的档；probe-plain 只剩「关闭」可用，发送时无 `output_config`、`thinking.type=disabled`",
+        "`test/models-parse.test.ts` 31 条：档位名归一化（含大小写/空白/未知值）、`/models` 容错解析（缺 id、重复 id、非正数窗口、模态小写去重、未识别档位保留原名）、`clampEffort` 逐级回落、`effectivePrefs` 逐字段回落、`migrateEffort` 映射、切模型取回记忆档位、`acceptsImages` 的「缺信息不拦」口径",
+        "`test/history-format.test.ts` 5 条：`EXPORT_FORMAT_VERSION` 仍为 3；会话 7 键 / 消息 9 键 / 索引 6 键与 `format.ts` 定义逐一相等；`prefs` 与 `effort` 不得出现在导出构造函数里",
+        "四道静态门：`pnpm type` / `pnpm lint`（0 警告 0 错误，173 文件）/ `pnpm test`（**299 条**）/ `pnpm build` 全绿；`tools/scan-compat.mjs` → error 0 / hint 1 / info 9 / 豁免 0",
+        "`_probe/model-settings.mjs` **44/44**（1280×800 21 条 + 390×844@2 23 条）：设置导航含模型与供应商、数据管理里已无 API Key；切默认模型后档位被夹到新模型支持的档且落盘；能力表三行与「仅关闭」；刷新按钮真的再请求一次 /models；窄屏表格容器 478>342 内部横滚、整页 390≤390 不被撑宽"
+      ],
+      "evidence": [
+        "2026-12-02 本机 Windows / Chrome 157 无头 + CDP：探针用 Fetch 域把 `api.deepseek.com/models` 与 `/anthropic/v1/messages` 全量替换成桩，逐条断言芯片文案、卡片禁用态、localStorage 落值与请求体字段；截图 screenshots/model-picker.png（gitignore）",
+        "2026-12-02 纯函数测试直跑 TS 源码（Node 24 类型剥离），不依赖打包器",
+        "2026-12-02 迁移口径：旧布尔键 `chat-demo:thinking` 开→high、关→off；`chat-demo:effort` 存在时优先"
+      ],
+      "notes": "inferred：真机与真实接口都未验。真实 `/models` 是否真给 `effort.supported_levels`、服务端是否接受 `output_config.effort`，只按官方文档实现；芯片在窄屏的截断、卡片在真机键盘弹出时的位置、APK 里相册与粘贴两条入口的 toast 时序，都只能真机看。设置页两节另有 `_probe/model-settings.mjs` 的截图证据。"
+    },
     {
       "id": "viewer-001",
       "priority": 1,

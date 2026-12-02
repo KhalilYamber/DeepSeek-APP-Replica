@@ -11,8 +11,8 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 仓库根：`D:\GitHub_place\projects\DeepSeek 复刻APP\chat-demo`（git 仓库，remote 指向 GitHub `KhalilYamber/DeepSeek-APP-Replica`）
 - 标准启动路径：`./init.ps1`（依赖同步 + 六道门：type / lint / test / build / 产物齐全 / 内核兼容）
 - 标准验证路径：`pnpm test`；完整跑 `./init.ps1`
-- 当前功能账：**66 条**（2026-12-01 新增 3 条：viewer-001 应用内看图、share-001 文档走系统分享、picker-001 相册选图，三条都因真机未验标 inferred）
-- 未发版的一轮改动：应用内看图（网页版与 APK 共用）+ APK 相册选图，见 § Session 042；版本号、APK、tag、Release 都没动
+- 当前功能账：**67 条**（2026-12-02 新增 model-001：模型清单来自 `/models`、四档推理、三层设置、能力表只在供应商、贴图拦截；标 inferred）
+- 未发版的改动：应用内看图 + APK 相册选图（§ Session 042/043）；模型选择与推理档位（§ Session 044）。版本号已提到 0.4.29，但 APK、tag、Release 都没动
 - 当前 blocker：无
 - 应用显示名：**DS Echo**（0.4.3 起；仓库名与 `appId` 不变，见 ARCHITECTURE 决策 23）
 - 最近发布：**v0.4.18**（2026-11-22，Latest）——字号四档、头像裁剪、对话背景、设置页分栏、草稿跨刷新保留。Release 含 `DS-Echo-0.4.18-20261121-debug.apk`（6,423,522 字节 / `versionCode 418`），CI run 44910342154 全绿（含 Pages 发布）。**这一版没动数据库**，仍是库 13，可退回 0.4.17
@@ -1005,3 +1005,31 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - **未验证**：真机仍未碰（与上一轮相同的三条：真机手势、系统相册、分享面板）
 - 下一步：真机复验那三条；本轮的 Tab 修复在桌面浏览器里也能直接验（看图 → Tab → 焦点应始终在关闭键上）
 - 2026-12-02 按用户要求打包了一个**未发版**的测试包（不改版本号、不打 tag、不发 Release）：`release/DS-Echo-0.4.28-20261202-debug.apk`（12,172,586 字节，SHA256 `709BF087B171188A67B38B94F6ECAD3D9411B0EA346DFA6E6855992282AC9FB2`，versionCode 428 / versionName 0.4.28）。与 12-01 那版**同版本号**，只能靠文件名日期区分。体积从 6.4MB 涨到 12.2MB：debug 不跑 R8，而 `@capacitor/camera` 连带 material/androidx 依赖，dex 由单包变多包（classes.dex 10.9MB + classes11.dex 3.2MB）。包内核对：`main.74233e6b.js` 与 `dist` 逐字节一致（sha256 `4099b79f…`）、`capacitor.plugins.json` 有 camera、合并后的 Manifest 里 `READ_MEDIA_IMAGES` / `ModuleDependencies` / `adjustResize` 都在
+### Session 044
+
+- 日期：2026-12-02
+- 本轮目标：按任务卡 A→F 做「模型选择 + 推理档位」——清单来自 `GET /models`、四档思考、三层设置、能力表只在供应商、贴图拦截；**不改导出格式、不发版**
+- 已完成（按组）：
+  - **A 类型与纯函数**：新增 `src/services/models/types.ts`（`EffortLevel` / `EffortMode` / `ModelInfo` / `SessionPrefs` / `FALLBACK_MODELS` / `DEFAULT_MODEL`）与 `parse.ts`（`normalizeLevel` / `parseModelsResponse` / `pickEffortLevels` / `clampEffort` / `effectivePrefs` / `migrateEffort` / `resolveEffortOnModelSwitch` / `acceptsImages`，无运行时 import，供 node 测试直跑）。`api/types.ts` 的 `ChatModel` 放宽为 `string`，`CreateMessageRequest` 补 `output_config`。`settings.ts` 的 `effort` 成为单一事实来源，`thinking` 降为派生值，迁移旧键 `chat-demo:thinking`（开→high、关→off）并新增 `chat-demo:effort` / `chat-demo:effort-by-model`。
+  - **B 清单获取**：`client.listModels()` 复用 `request()` 并走 `parseModelsResponse`；新增 `src/services/models/store.ts`（zustand，24 小时缓存 `chat-demo:model-list`，失败保留旧清单、只记 error）；`UsageBar` 不再自己请 `/models`，改读同一份清单并按会话有效模型取上下文窗口。
+  - **C 会话与请求**：`Session.prefs` / `AssistantMessage.effort` 落地；`store.ts` 新增 `sessionPrefsFor`、`draftPrefs`（欢迎页的选择在首条消息建会话时并进去并清空）、`setSessionPrefs` / `resetSessionPrefs`；`db.saveSessionPrefs` 单字段事务更新且**不动 updatedAt**；`createReply` / `continueReply` / `editMessage` / `regenerateReply` 全部走生效选择；请求体开思考发 `thinking` + `output_config.effort`，关闭只发 `thinking:{type:'disabled'}`，发送前按本次模型再夹一次。
+  - **D 界面**：新增 `ModelPicker`（芯片「短名 · 档位」+ 卡片：模型列表、四档、恢复默认、跟随默认/本会话已设置提示）；`ChatInput` 用芯片替换原「深度思考」开关，四条附件入口统一走 `rejectsImages`（模型不收图片立刻 toast，非图片文件照常）；设置弹窗新增「模型」（默认模型、默认思考深度）与「供应商」（API Key 搬来 + 能力表 + 刷新 + 上次刷新时间 + 失败提示）两节，401 提示里的「改 API Key」同步改跳供应商；中英词表各加 42 条。
+  - **E 回归与证据**：`test/models-parse.test.ts` **32 条**；`test/history-format.test.ts` **5 条**（版本仍为 3、三层键集合与 `format.ts` 逐项相等、`prefs`/`effort` 不得进包）；`_probe/model-picker.mjs` **26/26**（`/models` 与 `/messages` 全用 CDP 桩，带 CORS 头）；`_probe/model-settings.mjs` **44/44**（1280×800 21 条 + 390×844 23 条）。
+  - **F 文档与版本**：`CHANGELOG.md`、`ARCHITECTURE.md`（决策 40）、`feature_list.json`（新增 `model-001`，标 `inferred`）、`AGENTS.md`（目录表补 `services/models/`）；`package.json` 版本提到 **0.4.29**。
+- 运行过的验证：
+  - `pnpm type` 无输出；`pnpm lint` 0 警告 0 错误 / **173 文件**；`pnpm test` **299 条全过**；`pnpm build` 通过
+  - `node tools/scan-compat.mjs` → **error 0 / hint 1 / info 9 / 豁免 0**，退出码 0
+  - `_probe/model-picker.mjs` **26/26**：芯片默认值、卡片禁用态、模型记忆档位、贴图拦截 toast、请求体 `output_config.effort` 与 `thinking.type`、新会话继承、恢复默认、无 effort 模型只留关闭
+  - `_probe/model-settings.mjs` **44/44**：设置五节导航、数据管理已无 API Key、切默认模型后档位被夹住并落盘、能力表三行、刷新真的再请求一次、窄屏表格内部横滚且弹窗不撑宽
+  - 截图（gitignore）：`screenshots/model-picker.png`、`model-settings-models.png`、`model-settings-provider.png`、`model-settings-provider-mobile.png`
+- **未验证（必须记清，不算通过）**：
+  - 真实 `GET /models` 是否真给 `effort.supported_levels`（字段名与取值只按官方文档实现），以及服务端是否接受 `output_config.effort`——没有真实 Key 的等价环境，探针全是桩
+  - 真机：芯片在 375/360 宽下的截断观感、卡片在软键盘弹出时的位置、APK 里相册与粘贴两条入口的 toast 时序
+  - 导入一份旧归档后、会话没有 `prefs` 时走默认这条路径，只有 `effectivePrefs` 的纯函数测试，没有做一次真实的导入往返（导出格式本身由 5 条格式测试守着）
+- 已记录证据：`feature_list.json` 的 `model-001`（`inferred`）
+- 已知风险或未解决问题：
+  - `src/services/contextWindow.ts` 在本轮之后没有调用方（`UsageBar` 改读清单），其 3 条测试仍在跑——属可删的死代码，留待下一轮单独收敛，别和本轮混在一个提交里
+  - 能力表「未识别档位」列只在确有归一化不出的名字时出现，表头文案 `settingsModelColumnUnknownEfforts` 已补
+  - `ModelPicker` 的「恢复默认」回到的是「默认模型 + 该模型记住的档位」，不是「默认模型 + 全局默认档」；这是三层回落的直接结果，符合设计，但用户第一次看到可能以为没清干净（卡片提示里已写「跟随默认（模型 · 档）」）
+- 下一步最佳动作：拿真实 API Key 在设置里刷新一次清单，确认 `effort` 字段的实际形状；若真实接口不返回 `effort`，所有模型都会退化成「仅关闭」，届时要么改判据（缺字段不等于不支持），要么按接口文档加白名单。真机验芯片截断与卡片位置；这一版**没有打 APK、没有推 tag、没有发 Release**。
+

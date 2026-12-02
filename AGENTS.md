@@ -17,6 +17,7 @@ src/                 应用源码（上游官方前端 + 本项目改造）
     api/             接口调用、SSE 流式解析（sse.ts）、事件校验（parseEvent.ts）
     chat/            本地库、分支、草稿、历史导入导出（history/）
     markdown/        解析与高亮装配
+    models/          模型清单与推理档位（/models 解析、清单缓存、档位回落）
     speech/ native/  语音与原生桥
   i18n/              中英词表：zh.ts 为基准，en.ts 用 satisfies 钉住 key 集合
   utils/             无依赖小工具（日期格式化、id）

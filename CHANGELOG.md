@@ -4,6 +4,24 @@
 
 ## [未发布]
 
+### 新增 — 模型选择与推理档位（网页版与 APK 共用）
+
+- 输入框左下角原来的「深度思考」开关换成「模型 · 档位」芯片，点开是这一轮的选择。模型清单来自 `GET /models`（名称、上下文窗口、单次输出上限、输入模态、支持档位），不再写死两个模型，也不让用户手输模型名；拉不到时回退到内置的 deepseek-flash / deepseek-v4-pro 两项，24 小时缓存一份。
+- 推理四档「关闭 / 低 / 高 / 最高」；只列当前模型支持的档，不支持的置灰，没有 effort 信息的模型只留「关闭」并说明。每个模型各记一份，切模型时恢复该模型上次用的档。
+- 三层次选择：会话级覆盖 > 该模型记住的档 / 设置默认 > 模型默认。会话级选择存在 `Session.prefs` 上；欢迎页还没建会话时先记在 `draftPrefs`，首条消息建会话时并进去；「恢复默认」只清会话级。
+- 请求体：开思考发 `thinking:{type:'enabled'}` + `output_config:{effort}`；关闭只发 `thinking:{type:'disabled'}`。发送前按模型能力再夹一次，历史里残留的旧档位不会发给不支持的模型。
+- 设置新增两节：「模型」（默认模型、默认思考深度）与「供应商」（API Key 从数据管理搬来，加能力表、刷新清单、上次刷新时间与失败提示）。能力标签只在这里出现，消息卡片上不显示。
+- 当前模型不接受图片时，选文件 / 拖拽 / 粘贴 / 相册四条入口都会立刻 toast；同一批里的非图片文件照常放行。
+
+### 说明 — 本轮（0.4.29，未发版）
+
+- 验证：`pnpm type` / `pnpm lint`（0 警告 0 错误，173 文件）/ `pnpm test`（**299 条**）/ `pnpm build` 全绿；`node tools/scan-compat.mjs` → error 0 / hint 1 / info 9 / 豁免 0；`_probe/model-picker.mjs` **26/26**（390×844 触摸档）；`_probe/model-settings.mjs` **44/44**（1280×800 21 条 + 390×844 23 条）。
+- 导出格式没动：`EXPORT_FORMAT_VERSION` 仍是 3，zip 结构与字段一字未改。新增的 `Session.prefs` 与 `AssistantMessage.effort` 都是本地字段，`toSessionFile` 逐字段构造，进不了归档；`test/history-format.test.ts` 5 条把「版本号 + 三层键集合 + 新字段不得出现」钉住。
+- 设置结构迁移：`chat-demo:effort` 取代旧的布尔键 `chat-demo:thinking`（开→高、关→关闭），旧键先留一版方便回滚；旧的 `chat-demo:model` 原样作为默认模型。
+- 未验：真实 `/models` 响应里的 `effort.supported_levels` 与 `output_config.effort` 在服务端的实际行为只按文档实现，没对真接口跑过；芯片截断、卡片在真机上的位置、以及 APK 里相册/粘贴两条入口的 toast 时序也只能真机看。
+- 版本号提到 0.4.29；**没打 APK、没推 tag、没发 Release**。
+
+
 ### 修复 — 看图浮层里按 Tab，焦点会跑到黑底后面
 
 - 症状：看图时按一下 Tab，`document.activeElement` 变成 `BODY`——焦点跑出了 `role="dialog"`。下一次回车就可能点到遮罩背后看不见的控件（比如发送）。

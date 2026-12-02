@@ -170,6 +170,34 @@ export const moveSessionGroup = async (id: string, groupId: string | null): Prom
   ])
 }
 
+/**
+ * 只改会话的模型与档位覆盖，原子更新详情与列表。
+ * 刻意不碰 updatedAt：改设置不该把会话顶到列表最上面。
+ */
+export const saveSessionPrefs = async (id: string, prefs: Session['prefs']): Promise<void> => {
+  const tx = (await getDB()).transaction(['sessions', 'sessionSummaries'], 'readwrite')
+  await Promise.all([
+    (async () => {
+      try {
+        const sessions = tx.objectStore('sessions')
+        const session = await sessions.get(id)
+        if (session) {
+          if (prefs) {
+            session.prefs = prefs
+          } else {
+            delete session.prefs
+          }
+          await sessions.put(session)
+        }
+      } catch (error) {
+        abortTransaction(tx)
+        throw error
+      }
+    })(),
+    tx.done,
+  ])
+}
+
 /** 删除会话，仅清理已无会话引用的本地原件；远端文件不删。 */
 export const deleteSession = async (sessionId: string): Promise<void> => {
   const tx = (await getDB()).transaction(['sessions', 'sessionSummaries', 'files'], 'readwrite')

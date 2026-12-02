@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { useTranslate } from '../../i18n/index.js'
 import { useSettings } from '../../services/settings.js'
 import type { Session } from '../../services/chat/types.js'
-import { verifyApiKey } from '../../services/api/client.js'
+import { ensureModels, useModels } from '../../services/models/store.js'
 import {
   fetchBalance,
   formatMoney,
@@ -16,11 +16,6 @@ import {
   percentOf,
   usedTokens,
 } from '../../services/contextUsage.js'
-import {
-  pickContextWindow,
-  readCachedContextWindow,
-  writeCachedContextWindow,
-} from '../../services/contextWindow.js'
 import { showToast } from '../base/toastState.js'
 import { onBalanceRefresh } from '../../services/balanceRefresh.js'
 import styles from './UsageBar.module.css'
@@ -36,14 +31,19 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS
 export const UsageBar = memo(function UsageBar({ session }: { session?: Session }) {
   const t = useTranslate()
   const apiKey = useSettings((state) => state.apiKey)
-  const model = useSettings((state) => state.model)
+  const settingModel = useSettings((state) => state.model)
+  // 会话级覆盖优先：同一份设置在多个会话里共用，模型却可以各自不同
+  const modelId = session?.prefs?.model ?? settingModel
+  // 直接按订阅到的清单算：刷新回来后这里跟着重算，不走 getState 读旧值
+  const models = useModels((state) => state.models)
+  const modelsStatus = useModels((state) => state.status)
+  const limit = models.find((item) => item.id === modelId)?.contextWindow ?? null
+  // 有 Key 但上限还没到手时算「未定」，避免先闪一下 `--`；
+  // idle 是首次渲染还没触发拉取的那一帧，也算在路上
+  const limitLoading =
+    limit === null && apiKey !== null && (modelsStatus === 'idle' || modelsStatus === 'loading')
   const [balance, setBalance] = useState<UserBalance | null>(null)
   const [loading, setLoading] = useState(false)
-  const [limit, setLimit] = useState<number | null>(() => readCachedContextWindow(model))
-  // 没缓存又有 Key 时，首次渲染就算「还在拿上限」，避免先闪一下 `--`
-  const [limitLoading, setLimitLoading] = useState(
-    () => readCachedContextWindow(model) === null && apiKey !== null
-  )
   const lastFetch = useRef(0)
 
   const refreshBalance = useCallback(
@@ -95,47 +95,10 @@ export const UsageBar = memo(function UsageBar({ session }: { session?: Session 
     }
   }, [refreshBalance])
 
-  // 上下文上限不常变：先读缓存，没有才请一次 /models
+  // 上限来自共享的模型清单：一天一次，换 Key 后才会重新去拉
   useEffect(() => {
-    const cached = readCachedContextWindow(model)
-    if (cached !== null) {
-      setLimit(cached)
-      setLimitLoading(false)
-      return
-    }
-    if (!apiKey) {
-      setLimit(null)
-      setLimitLoading(false)
-      return
-    }
-    let cancelled = false
-    setLimitLoading(true)
-    verifyApiKey(apiKey)
-      .then((models) => {
-        if (cancelled) {
-          return
-        }
-        const value = pickContextWindow(models.data, model)
-        setLimit(value)
-        if (value !== null) {
-          writeCachedContextWindow(model, value)
-        }
-      })
-      .catch(() => {
-        // 拿不到上限就只显示已用 token，不猜一个假上限
-        if (!cancelled) {
-          setLimit(null)
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLimitLoading(false)
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [apiKey, model])
+    ensureModels(apiKey)
+  }, [apiKey])
 
   const usage = latestUsage(session)
   const used = usage ? usedTokens(usage) : 0

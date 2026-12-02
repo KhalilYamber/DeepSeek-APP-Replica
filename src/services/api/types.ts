@@ -4,16 +4,10 @@
  * 声明 deepseek_web_search / deepseek_read_url 或设置 safety_check.level 为 high 时进入扩展模式。
  */
 
-export type ChatModel = 'deepseek-flash' | 'deepseek-v4-pro'
+import type { EffortLevel } from '../models/types.js'
 
-/** 界面上可选的模型。label 只用于显示，id 是请求里实际发送的模型名。 */
-export const CHAT_MODELS: { id: ChatModel; label: string }[] = [
-  { id: 'deepseek-flash', label: 'DeepSeek Flash' },
-  { id: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro' },
-]
-
-/** 没有选择过模型时使用的默认值 */
-export const DEFAULT_MODEL: ChatModel = 'deepseek-flash'
+/** 模型 id 以 GET /models 为准，不再写死清单；历史消息里存的也是这个字符串 */
+export type ChatModel = string
 
 // ---------- 响应：内容块 ----------
 
@@ -186,6 +180,8 @@ export type CreateMessageRequest = {
   system: string
   messages: MessageParam[]
   thinking: { type: 'enabled' | 'disabled' }
+  /** 思考档位；关闭思考时不传，发送前按模型能力再夹一次 */
+  output_config?: { effort: EffortLevel }
   tools: (DeepseekWebSearchTool | DeepseekReadUrlTool)[]
   safety_check: { level: 'high' }
   title?: { enabled: boolean }

@@ -44,6 +44,15 @@ declare const styles: {
   readonly "diagnosticsText": string;
   readonly "deleteConfirm": string;
   readonly "deleteActions": string;
+  readonly "modelSelect": string;
+  readonly "effortSelect": string;
+  readonly "capabilitySection": string;
+  readonly "capabilityHeader": string;
+  readonly "refreshArea": string;
+  readonly "capabilityScroll": string;
+  readonly "capabilityTable": string;
+  readonly "capabilityHeadCell": string;
+  readonly "capabilityCell": string;
+  readonly "capabilityRow": string;
 };
 export = styles;
-

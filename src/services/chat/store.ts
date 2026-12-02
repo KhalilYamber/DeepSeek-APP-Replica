@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { createId } from '../../utils/id.js'
 import { ApiError, streamMessage } from '../api/client.js'
-import type { ChatModel, CreateMessageRequest } from '../api/types.js'
+import type { CreateMessageRequest } from '../api/types.js'
 import {
   extractFileIds,
   getFileErrorCode,
@@ -12,6 +12,9 @@ import { cancelUpload, describeUploadError, uploadAttachment, useUploads } from 
 import { describeParseFailed } from '../imageFormat.js'
 import { requestBalanceRefresh } from '../balanceRefresh.js'
 import { useSettings } from '../settings.js'
+import { clampEffort, effectivePrefs, type EffectivePrefs } from '../models/parse.js'
+import { findModel } from '../models/store.js'
+import type { EffortLevel, EffortMode, SessionPrefs } from '../models/types.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
 import {
@@ -41,8 +44,29 @@ import {
   type UserMessage,
 } from './types.js'
 
-/** 当前选中的模型，来自设置；每次请求现读，切换后立即生效 */
-const currentModel = (): ChatModel => useSettings.getState().model
+/**
+ * 目标会话当前生效的模型与档位：会话级覆盖 → 新会话草稿 → 设置默认，最后按模型能力夹一次。
+ * 每次请求现读，界面上的选择改了立刻生效。
+ */
+export const sessionPrefsFor = (sessionId: string | null): EffectivePrefs => {
+  const session = sessionId === null ? undefined : getSession(sessionId)
+  const prefs = session ? session.prefs : get().draftPrefs
+  const settings = useSettings.getState()
+  const wanted = prefs?.model?.trim() || settings.model
+  return effectivePrefs(prefs, settings, findModel(wanted))
+}
+
+/**
+ * 发送前的二次兜底：历史里残留的档位按本次模型再夹一次。
+ * 清单里没有这个模型时不改（拿不到能力信息不等于不支持）。
+ */
+const requestEffort = (effort: EffortLevel | undefined, model: string): EffortMode => {
+  if (!effort) {
+    return 'off'
+  }
+  const info = findModel(model)
+  return info ? clampEffort(effort, info) : effort
+}
 /** 所有生成请求统一携带的助手身份说明与输出格式约定 */
 const SYSTEM_PROMPT = [
   '该助手为DeepSeek，由深度求索公司创造。',
@@ -89,6 +113,8 @@ type ChatState = {
   sessionSaveErrors: Record<string, boolean>
   /** null 表示新对话（欢迎页） */
   activeId: string | null
+  /** 新对话尚未创建会话时选的模型与档位；发送第一条消息时并入会话并清空 */
+  draftPrefs: SessionPrefs
   /** 正在生成回复的会话 */
   streaming: Record<string, AbortController>
 }
@@ -103,10 +129,15 @@ export const useChatStore = create<ChatState>(() => ({
   sessionLoadErrors: {},
   sessionSaveErrors: {},
   activeId: null,
+  draftPrefs: {},
   streaming: {},
 }))
 
 const { getState: get, setState: set } = useChatStore
+
+/** 续写时沿用原回复的档位；没有记录就按会话当前档位补齐，关闭时不写 effort */
+const inheritedEffort = (prefs: EffectivePrefs): EffortLevel | undefined =>
+  prefs.effort === 'off' ? undefined : prefs.effort
 
 const sortSessions = (sessions: SessionSummary[]) =>
   [...sessions].sort((a, b) => b.updatedAt - a.updatedAt)
@@ -275,15 +306,16 @@ export const bindChatPersistence = () => {
   }
 }
 
-/** 按当前开关创建回复：深度思考对应 thinking，智能搜索控制 deepseek_web_search。 */
-const createReply = (): AssistantMessage => {
-  const { thinking, search } = useSettings.getState()
+/** 按会话的生效选择创建回复：开关对应 thinking + effort，智能搜索控制 deepseek_web_search。 */
+const createReply = (prefs: EffectivePrefs): AssistantMessage => {
+  const { search } = useSettings.getState()
   return {
     id: createId(),
     role: 'assistant',
     createdAt: Date.now(),
-    model: currentModel(),
-    thinking,
+    model: prefs.model,
+    thinking: prefs.effort !== 'off',
+    ...(prefs.effort === 'off' ? {} : { effort: prefs.effort }),
     search,
     prefix: true,
     status: 'pending',
@@ -496,7 +528,8 @@ let pendingGroupId: string | null = null
 export const newChat = (groupId: string | null = null) => {
   if (!get().importingHistory) {
     pendingGroupId = groupId
-    set({ activeId: null })
+    // 新对话从不带上一次的会话级选择，回到设置里的默认值
+    set({ activeId: null, draftPrefs: {} })
     trimSessionCache()
   }
 }
@@ -506,10 +539,10 @@ export const newChatInGroup = (groupId: string | null) => newChat(groupId)
 
 export const selectSession = (id: string) => {
   if (!get().importingHistory && get().sessions.some((session) => session.id === id)) {
-    // 切到已有会话，之前选的分组归属就作废了
+    // 切到已有会话，之前选的分组归属与草稿选择就都作废了
     pendingGroupId = null
     touchSession(id)
-    set({ activeId: id })
+    set({ activeId: id, draftPrefs: {} })
     void ensureSessionLoaded(id)
     trimSessionCache()
   }
@@ -581,6 +614,47 @@ export const moveSessionToGroup = (id: string, groupId: string | null) => {
     }
   })
   void db.moveSessionGroup(id, groupId).catch(db.reportStorageError('move session'))
+}
+
+/**
+ * 改会话级的模型 / 档位覆盖；sessionId 为 null 时先记在草稿上，
+ * 等首条消息真正建出会话时并进去。
+ */
+export const setSessionPrefs = (sessionId: string | null, patch: SessionPrefs) => {
+  if (get().importingHistory) {
+    return
+  }
+  if (sessionId === null) {
+    set((state) => ({ draftPrefs: { ...state.draftPrefs, ...patch } }))
+    return
+  }
+  if (deletingSessions.has(sessionId) || !getSession(sessionId)) {
+    return
+  }
+  let next: SessionPrefs | undefined
+  updateSession(sessionId, (session) => {
+    next = { ...session.prefs, ...patch }
+    return { ...session, prefs: next }
+  })
+  if (next) {
+    void db.saveSessionPrefs(sessionId, next).catch(db.reportStorageError('save preferences'))
+  }
+}
+
+/** 恢复默认：清掉会话级覆盖。不碰 updatedAt，列表顺序不动。 */
+export const resetSessionPrefs = (sessionId: string | null) => {
+  if (get().importingHistory) {
+    return
+  }
+  if (sessionId === null) {
+    set({ draftPrefs: {} })
+    return
+  }
+  if (deletingSessions.has(sessionId) || !getSession(sessionId)) {
+    return
+  }
+  updateSession(sessionId, (session) => ({ ...session, prefs: undefined }))
+  void db.saveSessionPrefs(sessionId, undefined).catch(db.reportStorageError('save preferences'))
 }
 
 /** 删除分组；withSessions 为 true 时连里面的会话一起删 */
@@ -697,6 +771,9 @@ export const sendMessage = (targetSessionId: string | null) => {
     return false
   }
   if (sessionId === null) {
+    // 欢迎页上先选的模型与档位，要在这一刻并进新会话；清空草稿避免串到下一条新对话
+    const draftPrefs = get().draftPrefs
+    const prefs = Object.keys(draftPrefs).length > 0 ? draftPrefs : undefined
     const session: Session = {
       id: createId(),
       title: '',
@@ -705,6 +782,7 @@ export const sendMessage = (targetSessionId: string | null) => {
       messages: [],
       rootMessageId: null,
       groupId: pendingGroupId,
+      ...(prefs ? { prefs } : {}),
     }
     pendingGroupId = null
     sessionId = session.id
@@ -713,6 +791,7 @@ export const sendMessage = (targetSessionId: string | null) => {
       sessions: [toSessionSummary(session), ...state.sessions],
       sessionCache: { ...state.sessionCache, [session.id]: session },
       activeId: session.id,
+      draftPrefs: {},
     }))
   }
   const current = getSession(sessionId)
@@ -734,7 +813,7 @@ export const sendMessage = (targetSessionId: string | null) => {
     })),
     createdAt: now,
   }
-  const reply = createReply()
+  const reply = createReply(sessionPrefsFor(sessionId))
   updateSession(sessionId, (session) => ({
     ...appendBranch(session, history.at(-1)?.id ?? null, [question, reply]),
     updatedAt: now,
@@ -768,7 +847,7 @@ export const regenerateReply = (sessionId: string, messageId?: string) => {
     return
   }
   const history = path.slice(0, index - 1)
-  const reply = createReply()
+  const reply = createReply(sessionPrefsFor(sessionId))
   updateSession(sessionId, (s) => ({
     ...appendBranch(s, question.id, [reply]),
     updatedAt: Date.now(),
@@ -800,7 +879,7 @@ export const editMessage = (sessionId: string, messageId: string, content: strin
     files: previous.files,
     createdAt: Date.now(),
   }
-  const reply = createReply()
+  const reply = createReply(sessionPrefsFor(sessionId))
   updateSession(sessionId, (s) => ({
     ...appendBranch(s, path[index - 1]?.id ?? null, [question, reply]),
     updatedAt: Date.now(),
@@ -841,12 +920,16 @@ export const continueReply = (sessionId: string, messageId: string) => {
   ) {
     return
   }
-  const { thinking, search } = useSettings.getState()
+  const { search } = useSettings.getState()
+  const prefs = sessionPrefsFor(sessionId)
+  const effort =
+    previous.effort ?? (previous.thinking === false ? undefined : inheritedEffort(prefs))
   const reply: AssistantMessage = {
     ...previous,
-    // 未记录请求配置的回复，续写时使用默认模型和当前开关。
-    model: previous.model ?? currentModel(),
-    thinking: previous.thinking ?? thinking,
+    // 未记录请求配置的回复，续写时按会话当前的选择补上。
+    model: previous.model ?? prefs.model,
+    thinking: effort !== undefined,
+    effort,
     search: previous.search ?? search,
     status: 'pending',
     stopReason: undefined,
@@ -1123,23 +1206,27 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         const latestReminder = prepared.prefix
           ? prepared.prefix.latestReminder
           : createLatestReminder(useSettings.getState())
-        reply = { ...reply, latestReminder }
+        const model = initial.model ?? sessionPrefsFor(sessionId).model
+        // 二次兜底：历史残留的档位绝不原样发给不支持的模型
+        const effort = requestEffort(initial.effort, model)
+        reply = { ...initial, latestReminder, effort: effort === 'off' ? undefined : effort }
         updateReply(sessionId, reply)
         persist(sessionId)
         const messages = toRequestMessages(
           prepared.history,
           prepared.question,
           prepared.prefix,
-          initial.thinking ?? false,
+          effort !== 'off',
           latestReminder
         )
         const events = streamMessage(
           useSettings.getState().apiKey ?? '',
           {
-            model: initial.model ?? currentModel(),
+            model,
             system: SYSTEM_PROMPT,
             messages,
-            thinking: { type: initial.thinking ? 'enabled' : 'disabled' },
+            thinking: { type: effort === 'off' ? 'disabled' : 'enabled' },
+            ...(effort === 'off' ? {} : { output_config: { effort } }),
             safety_check: SAFETY_CHECK,
             tools: serverTools(initial.search ?? false),
             ...(titleRequests.has(controller) ? { title: { enabled: true } } : {}),

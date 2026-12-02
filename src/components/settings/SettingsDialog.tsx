@@ -1,11 +1,13 @@
 import clsx from 'clsx'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   IconDarkOutline16,
   IconDataOutline16,
   IconDownloadOutline16,
   IconFollowsystemOutline16,
+  IconGroupOutline16,
   IconLightOutline16,
+  IconRefreshOutline16,
   IconSettingsOutline16,
   IconThinkOutline16,
   IconUploadOutline14,
@@ -41,10 +43,15 @@ import { useIsMobile } from '../../app/viewport.js'
 import { useChatStore } from '../../services/chat/store.js'
 import { openMobileSider } from '../sider/mobileSiderState.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
+import { clampEffort, normalizeLevel, pickEffortLevels } from '../../services/models/parse.js'
+import { ensureModels, refreshModels, useModels } from '../../services/models/store.js'
+import type { EffortLevel, EffortMode, ModelInfo } from '../../services/models/types.js'
 import {
   isChineseBrowser,
+  setEffort,
   setLocale,
   setLocation,
+  setModel,
   setThemePreference,
   setThinkingEnd,
   setTtsVoice,
@@ -55,14 +62,15 @@ import { useTranslate, type TranslationKey, type TranslationMessage } from '../.
 import { Button } from '../base/Button.js'
 import { DisclaimerDialog } from '../disclaimer/DisclaimerDialog.js'
 import { Modal } from '../base/Modal.js'
-import { Select } from '../base/Select.js'
+import { Select, type SelectOption } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
 import { ApiKeyConfirm, ApiKeyField, useApiKeyEditor } from './ApiKeyField.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
 import styles from './Settings.module.css'
 
 /**
- * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置）与「数据管理」（API Key、导入、导出、删除）。
+ * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置）、「个性化」、「模型」（默认模型与思考深度）、
+ * 「供应商」（API Key 与模型能力）、「数据管理」（导入、导出、删除）。
  * 桌面端为居中弹窗、左侧导航；移动端为底部弹层、导航横排在内容上方
  */
 export const SettingsDialog = () => {
@@ -80,6 +88,16 @@ const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode
     value: 'personalize',
     label: 'settingDialogAsidePersonalizeOptionLabel',
     icon: <IconThinkOutline16 />,
+  },
+  {
+    value: 'models',
+    label: 'settingsModelsOptionLabel',
+    icon: <IconGroupOutline16 />,
+  },
+  {
+    value: 'provider',
+    label: 'settingsProviderOptionLabel',
+    icon: <IconDataOutline16 />,
   },
   { value: 'data', label: 'settingDialogAsideDataOptionLabel', icon: <IconDataOutline16 /> },
 ]
@@ -142,9 +160,16 @@ const SettingsContent = () => {
               <AvatarSetting />
               <BackgroundSetting />
             </>
+          ) : section === 'models' ? (
+            <ModelsSetting />
+          ) : section === 'provider' ? (
+            <>
+              <ProviderSetting editor={apiKeyEditor} />
+              {/* 移动端输入 Key 时的整行「确定」跟着 Key 一起搬到供应商 */}
+              {isMobile ? <ApiKeyConfirm editor={apiKeyEditor} /> : null}
+            </>
           ) : (
             <>
-              <ApiKeyField editor={apiKeyEditor} />
               <ImportHistory historyImport={historyImport} disabled={historyBusy} />
               <ExportHistory disabled={historyBusy} />
               <SettingCell
@@ -162,7 +187,6 @@ const SettingsContent = () => {
                   </Button>
                 }
               />
-              {isMobile ? <ApiKeyConfirm editor={apiKeyEditor} /> : null}
             </>
           )}
         </div>
@@ -646,6 +670,241 @@ const SettingCell = ({
       </div>
       {action}
     </div>
+  )
+}
+
+/** 输入模态的文案表；接口给的名称不在表里时原样显示 */
+const MODALITY_LABELS: Record<string, TranslationKey> = {
+  image: 'modalityImage',
+  text: 'modalityText',
+  audio: 'modalityAudio',
+  video: 'modalityVideo',
+  file: 'modalityFile',
+}
+
+/** 三档思考深度的文案；off 单独处理，顺序按 low → high → max */
+const EFFORT_LABELS: Record<EffortLevel, TranslationKey> = {
+  low: 'effortLow',
+  high: 'effortHigh',
+  max: 'effortMax',
+}
+
+/** 接口没给的字段在能力表里显示这个：不猜，也不留空格子 */
+const MISSING = '—'
+
+/**
+ * 模型：默认模型与默认思考深度。
+ * 这里改的是新会话的默认值，单个对话仍可在输入框的模型选择里覆盖。
+ */
+const ModelsSetting = () => {
+  const t = useTranslate()
+  const apiKey = useSettings((state) => state.apiKey)
+  const modelId = useSettings((state) => state.model)
+  const effort = useSettings((state) => state.effort)
+  const models = useModels((state) => state.models)
+  const activeModel = models.find((item) => item.id === modelId)
+  const levels = pickEffortLevels(activeModel)
+  // 显示真正会被用到的那一档：模型不支持思考时这里是「关闭」，与存下的值可能不同
+  const shownEffort = activeModel ? clampEffort(effort, activeModel) : effort
+  const effortOptions: SelectOption<EffortMode>[] = [
+    { value: 'off', label: t('effortOff') },
+    ...levels.map((level) => ({ value: level, label: t(EFFORT_LABELS[level]) })),
+  ]
+
+  // 进到这一节就把清单拿到手上；缓存还新鲜时 ensureModels 不会真的发请求
+  useEffect(() => {
+    ensureModels(apiKey)
+  }, [apiKey])
+
+  return (
+    <>
+      <SettingCell
+        label={t('settingsDefaultModel')}
+        description={t('settingsDefaultModelDesc')}
+        status={null}
+        action={
+          <Select
+            ariaLabel={t('settingsDefaultModel')}
+            className={styles.modelSelect}
+            value={modelId}
+            // 清单里没有这个 id 时把 id 本身显示出来，不要缩成空白
+            placeholder={modelId}
+            options={models.map((item) => ({ value: item.id, label: item.name ?? item.id }))}
+            onChange={(value) => {
+              setModel(value)
+              // 换模型时把默认档位夹一次：新模型不支持的档位不能留给新会话
+              const picked = models.find((item) => item.id === value)
+              const clamped = clampEffort(effort, picked)
+              if (clamped !== effort) {
+                setEffort(clamped)
+              }
+            }}
+          />
+        }
+      />
+      <SettingCell
+        label={t('settingsDefaultEffort')}
+        description={
+          levels.length === 0
+            ? `${t('settingsDefaultEffortDesc')}（${t('modelPickerEffortHint')}）`
+            : t('settingsDefaultEffortDesc')
+        }
+        status={null}
+        action={
+          <Select
+            ariaLabel={t('settingsDefaultEffort')}
+            className={styles.effortSelect}
+            value={shownEffort}
+            options={effortOptions}
+            onChange={setEffort}
+          />
+        }
+      />
+    </>
+  )
+}
+
+/** 接口给的档位名里归一化不出来的那些，原样列出来给人看 */
+const unknownEffortsOf = (model: ModelInfo): string[] =>
+  (model.rawEffortLevels ?? []).filter((name) => normalizeLevel(name) === null)
+
+/**
+ * 供应商：API Key 与它带出来的模型能力表。
+ * 表格只读，用来看清「这条 Key 能用哪些模型、各自吃多少上下文、支持哪些档位」。
+ */
+const ProviderSetting = ({ editor }: { editor: ReturnType<typeof useApiKeyEditor> }) => {
+  const t = useTranslate()
+  const apiKey = useSettings((state) => state.apiKey)
+  const models = useModels((state) => state.models)
+  const status = useModels((state) => state.status)
+  const error = useModels((state) => state.error)
+  const fetchedAt = useModels((state) => state.fetchedAt)
+  const loaded = useModels((state) => state.loaded)
+  const refreshing = status === 'loading'
+  const hasUnknownEfforts = models.some((model) => unknownEffortsOf(model).length > 0)
+
+  // 在供应商这里存下 Key 之后清单要跟着来：下面那句「填写后会更新」靠这个兑现
+  useEffect(() => {
+    ensureModels(apiKey)
+  }, [apiKey])
+
+  const modalityText = (model: ModelInfo): string => {
+    const list = model.inputModalities ?? []
+    if (list.length === 0) {
+      return MISSING
+    }
+    return list
+      .map((name) => {
+        const key = MODALITY_LABELS[name]
+        return key ? t(key) : name
+      })
+      .join('、')
+  }
+
+  const effortText = (model: ModelInfo): string => {
+    const levels = pickEffortLevels(model)
+    return levels.length === 0
+      ? t('settingsModelEffortNone')
+      : levels.map((level) => t(EFFORT_LABELS[level])).join('、')
+  }
+
+  const refresh = () => {
+    // 没有 Key 时请求必然失败：按钮此时是禁用的，这里再挡一次
+    if (apiKey) {
+      void refreshModels(apiKey)
+    }
+  }
+
+  return (
+    <>
+      <ApiKeyField editor={editor} />
+      <div className={styles.capabilitySection}>
+        <div className={styles.capabilityHeader}>
+          <span className={styles.label}>{t('settingsProviderCapabilities')}</span>
+          <div className={styles.refreshArea}>
+            <Button
+              variant="outlined"
+              size="m"
+              className={styles.cellButton}
+              disabled={refreshing || !apiKey}
+              onClick={refresh}
+            >
+              <IconRefreshOutline16 />
+              {t(refreshing ? 'settingsModelRefreshing' : 'settingsModelRefresh')}
+            </Button>
+          </div>
+        </div>
+        {status === 'error' ? (
+          <div className={styles.error}>
+            {t('settingsModelRefreshFailed', { message: error ?? '' })}
+          </div>
+        ) : null}
+        <div className={styles.description}>
+          {fetchedAt === null
+            ? t('settingsModelNeverRefreshed')
+            : t('settingsModelUpdatedAt', { time: new Date(fetchedAt).toLocaleString() })}
+        </div>
+        {loaded ? null : <div className={styles.description}>{t('settingsModelFallback')}</div>}
+        {/* 列多，让表格自己横向滚，不把设置弹窗撑宽 */}
+        <div className={styles.capabilityScroll}>
+          <table className={styles.capabilityTable}>
+            <thead>
+              <tr>
+                <th scope="col" className={styles.capabilityHeadCell}>
+                  {t('settingsModelColumnName')}
+                </th>
+                <th scope="col" className={styles.capabilityHeadCell}>
+                  {t('settingsModelColumnId')}
+                </th>
+                <th scope="col" className={styles.capabilityHeadCell}>
+                  {t('settingsModelColumnContext')}
+                </th>
+                <th scope="col" className={styles.capabilityHeadCell}>
+                  {t('settingsModelColumnMaxOutput')}
+                </th>
+                <th scope="col" className={styles.capabilityHeadCell}>
+                  {t('settingsModelColumnModalities')}
+                </th>
+                <th scope="col" className={styles.capabilityHeadCell}>
+                  {t('settingsModelColumnEfforts')}
+                </th>
+                {hasUnknownEfforts ? (
+                  <th scope="col" className={styles.capabilityHeadCell}>
+                    {t('settingsModelColumnUnknownEfforts')}
+                  </th>
+                ) : null}
+              </tr>
+            </thead>
+            <tbody>
+              {models.map((model) => {
+                const unknown = unknownEffortsOf(model)
+                return (
+                  <tr key={model.id} className={styles.capabilityRow}>
+                    <td className={styles.capabilityCell}>{model.name ?? model.id}</td>
+                    <td className={styles.capabilityCell}>{model.id}</td>
+                    <td className={styles.capabilityCell}>
+                      {model.contextWindow?.toLocaleString() ?? MISSING}
+                    </td>
+                    <td className={styles.capabilityCell}>
+                      {model.maxOutputTokens?.toLocaleString() ?? MISSING}
+                    </td>
+                    <td className={styles.capabilityCell}>{modalityText(model)}</td>
+                    <td className={styles.capabilityCell}>{effortText(model)}</td>
+                    {hasUnknownEfforts ? (
+                      <td className={styles.capabilityCell}>
+                        {unknown.length === 0
+                          ? MISSING
+                          : t('settingsModelUnknownEfforts', { levels: unknown.join('、') })}
+                      </td>
+                    ) : null}
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
   )
 }
 

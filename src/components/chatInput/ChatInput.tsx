@@ -6,12 +6,13 @@ import {
   IconPaperclipOutline16,
   IconSendOutline16,
   IconStopFill16,
-  IconThinkOutline14,
 } from '../base/icons.js'
-import { setSearch, setThinking, useSettings } from '../../services/settings.js'
+import { setSearch, useSettings } from '../../services/settings.js'
+import { acceptsImages } from '../../services/models/parse.js'
+import { findModel } from '../../services/models/store.js'
 import { useEnterSends, useIsMobile, useTouchFirst } from '../../app/viewport.js'
 import { useImeEnter } from '../base/useImeEnter.js'
-import { sendMessage, stopReply, useChatStore } from '../../services/chat/store.js'
+import { sendMessage, sessionPrefsFor, stopReply, useChatStore } from '../../services/chat/store.js'
 import {
   addDraftFiles,
   EMPTY_DRAFT,
@@ -31,8 +32,9 @@ import { Menu } from '../base/Menu.js'
 import { pickFromGallery } from '../../services/native/photoPicker.js'
 import { isNativeApp } from '../../services/native/platform.js'
 import { DragMask, useFileDrop } from './DragMask.js'
+import { ModelPicker } from './ModelPicker.js'
 import { showToast } from '../base/toastState.js'
-import { ACCEPT, MAX_COUNT, useUploads } from '../../services/attachments.js'
+import { ACCEPT, MAX_COUNT, isImage, resolveMimeType, useUploads } from '../../services/attachments.js'
 import { DraftAttachments } from './DraftAttachments.js'
 import { useVoiceInput } from './useVoiceInput.js'
 import { VoiceButton } from './VoiceButton.js'
@@ -55,7 +57,6 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const streaming = useChatStore(
     (state) => sessionId !== null && Object.hasOwn(state.streaming, sessionId)
   )
-  const thinking = useSettings((state) => state.thinking)
   const importingHistory = useChatStore((state) => state.importingHistory)
   const isMobile = useIsMobile()
   const touchFirst = useTouchFirst()
@@ -83,8 +84,27 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     return () => observer.disconnect()
   }, [t])
 
+  /**
+   * 当前模型不接受图片时立刻说清楚，别等发送后由服务端拒绝；同一批里的非图片文件照常放行。
+   * 选文件、拖拽、粘贴、相册四条入口最终都走这里。
+   */
+  const rejectsImages = (files: File[]): boolean => {
+    const model = findModel(sessionPrefsFor(sessionId).model)
+    if (acceptsImages(model) || !files.some((file) => isImage(resolveMimeType(file)))) {
+      return false
+    }
+    showToast({
+      key: 'modelImageUnsupported',
+      params: { model: model?.name ?? model?.id ?? '' },
+      type: 'error',
+    })
+    return true
+  }
   const acceptFiles = (files: File[]) => {
     if (files.length === 0 || useChatStore.getState().importingHistory || !ensureApiKey()) {
+      return
+    }
+    if (rejectsImages(files)) {
       return
     }
     // 校验要读图片的文件头，整条入口是异步的；提示仍在拿到结果后弹
@@ -252,20 +272,9 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         </div>
       </div>
       <div className={styles.functionRow}>
-        {/* 深度思考 / 智能搜索开关，tooltip 在按钮上方 */}
+        {/* 模型与思考深度、智能搜索开关，tooltip 在按钮上方 */}
         <div ref={togglesRef} className={styles.toggles}>
-          <Tooltip content={t('deactivatedThinkTooltip')}>
-            <button
-              type="button"
-              className={clsx(styles.toggle, thinking && styles.selected)}
-              aria-label={t('thinkingSwitch')}
-              aria-pressed={thinking}
-              onClick={() => setThinking(!thinking)}
-            >
-              <IconThinkOutline14 />
-              <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
-            </button>
-          </Tooltip>
+          <ModelPicker sessionId={sessionId} />
           <Tooltip content={t('deactivatedSearchTooltip')}>
             <button
               type="button"

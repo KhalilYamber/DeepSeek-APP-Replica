@@ -1,4 +1,6 @@
 import { translate, type TranslationMessage } from '../../i18n/index.js'
+import { parseModelsResponse } from '../models/parse.js'
+import type { ModelInfo } from '../models/types.js'
 import { readMessageEvent } from './parseEvent.js'
 import { readServerSentEvents } from './sse.js'
 import {
@@ -167,6 +169,23 @@ export const verifyApiKey = async (
   } catch {
     // 状态码已经通过，body 解析不出来不影响「Key 有效」这个结论
     return { data: [] }
+  }
+}
+
+/**
+ * GET /models 的归一化版本，供模型清单做唯一入口。
+ * body 解析不出来时返回空数组：调用方据此保留手上已有的清单，不拿半成品覆盖。
+ */
+export const listModels = async (apiKey: string, signal?: AbortSignal): Promise<ModelInfo[]> => {
+  const response = await request(`${API_ORIGIN}/models`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${apiKey}` },
+    signal,
+  })
+  try {
+    return parseModelsResponse(await response.json())
+  } catch {
+    return []
   }
 }
 
