@@ -17,6 +17,7 @@ import {
   effectivePrefs,
   extendedRequestFields,
   supportsExtendedMode,
+  supportsReminderRole,
   type EffectivePrefs,
 } from '../models/parse.js'
 import { findModel } from '../models/store.js'
@@ -348,10 +349,7 @@ export const initChat = (): Promise<void> => {
     try {
       // 12 → 13 的分组搬迁先跑完：否则列表读到的是还没改名的 groupId，分组全显示成未分类
       await migrateGroupsIfNeeded()
-      const [summaries, groups] = await Promise.all([
-        db.loadSessionSummaries(),
-        db.loadGroups(),
-      ])
+      const [summaries, groups] = await Promise.all([db.loadSessionSummaries(), db.loadGroups()])
       if (epoch === historyEpoch) {
         set({ ready: true, sessions: sortSessions(summaries), groups })
       }
@@ -545,11 +543,17 @@ export const selectSession = (id: string) => {
 export const openSearchHit = async (hit: SearchHit): Promise<void> => {
   const nonce = ++searchNavigationSequence
   selectSession(hit.sessionId)
-  if (!hit.messageId) {return}
+  if (!hit.messageId) {
+    return
+  }
   await ensureSessionLoaded(hit.sessionId)
-  if (nonce !== searchNavigationSequence || get().activeId !== hit.sessionId) {return}
+  if (nonce !== searchNavigationSequence || get().activeId !== hit.sessionId) {
+    return
+  }
   const previous = getSession(hit.sessionId)
-  if (!previous) {return}
+  if (!previous) {
+    return
+  }
   const selected = selectPathToMessage(previous, hit.messageId)
   if (selected !== previous) {
     updateSession(hit.sessionId, () => selected)
@@ -1226,7 +1230,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           prepared.question,
           prepared.prefix,
           effort !== 'off',
-          latestReminder
+          latestReminder,
+          supportsReminderRole(model)
         )
         const events = streamMessage(
           useSettings.getState().apiKey ?? '',

@@ -131,7 +131,16 @@ export const parseModelsResponse = (json: unknown): ModelInfo[] => {
 }
 
 /** 当前 Messages API 中已确认使用应用扩展字段的模型。未知模型保守地只发普通对话。 */
-export const supportsExtendedMode = (model: string): boolean => model === 'deepseek-flash'
+const EXTENDED_MODE_MODELS = new Set(['deepseek-flash'])
+
+export const supportsExtendedMode = (model: string): boolean => EXTENDED_MODE_MODELS.has(model)
+
+/**
+ * `latest_reminder` 是 Chat Engine 的扩展角色，和顶层扩展字段不是同一件事：
+ * 前者进 messages，后者是请求参数。当前白名单一致，但拆成两个判据，
+ * 将来某个模型只支持其中一项时不会互相牵连。
+ */
+export const supportsReminderRole = (model: string): boolean => EXTENDED_MODE_MODELS.has(model)
 
 /** 扩展字段必须成组发送；普通对话不带空 tools，也不触发安全审核或自动标题模式。 */
 export const extendedRequestFields = (

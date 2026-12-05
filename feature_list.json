@@ -32,9 +32,10 @@
         "P5": "in_progress：滚动分位数与零长任务达标；流式分段解析量线性且能跑完 60 秒，首屏／流式长任务及单次解析 8ms 门未达标",
         "P6": "inferred：签名固定且有门禁，覆盖安装七类数据待真机前后快照",
         "P7": "inferred：EOF JSON 400 文案探针通过，真机未验",
-        "P8": "inferred：pro/flash 请求体抓包通过，真实 pro 响应由用户安装后测试"
+        "P8": "inferred：0.4.35 已从 pro 的 messages 移除 latest_reminder 角色；真实 pro SSE 仍待用户测试"
       },
       "verification": [
+        "2026-12-05 本机 Chrome 158 无头 / 360×800@3（0.4.35）：_probe/model-picker.mjs 52/52——pro 的 messages 为 [\"user\",\"assistant\",\"user\"] 且无 latest_reminder，flash 仍带两条且都紧挨 user 之前；test/reply-reminder.test.ts 5 条，全量 333 条",
         "2026-12-05 本机 Chrome 158 无头 / 360×800@3：_probe/model-picker.mjs 48/48、usage-bar.mjs 28/28、sider-search.mjs 16/16；_probe/search-perf.mjs 在 20,502,000 字符语料上 43.2ms",
         "2026-12-05 本机 Chrome 158 无头 / 4× CPU / 2000 条×2KB / v0.4.34 dist：打开 1.025s；滚动 P95 14ms、最慢 P99 20.9ms、滚动长任务 0 次；打开长任务 374/594ms，P5 首屏长任务门未通过",
         "2026-12-05 本机 Chrome 158 无头 / 360×800@3 / 4× CPU：_probe/stream-perf.mjs 60 秒 600/600 段完成、Markdown 累计解析 28,092/28,092 字符；200 次解析最大 39.1ms，观测 170 余次长任务、最长 245ms，流式 3/5 门通过",

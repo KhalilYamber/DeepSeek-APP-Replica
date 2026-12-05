@@ -178,7 +178,11 @@ const send = (method, params = {}) =>
     ws.send(JSON.stringify({ id, method, params }))
   })
 const evaluate = async (expression) => {
-  const res = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+  const res = await send('Runtime.evaluate', {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+  })
   if (res.result?.exceptionDetails) throw new Error(res.result.exceptionDetails.text)
   return res.result?.result?.value
 }
@@ -288,7 +292,9 @@ const openPicker = async () => {
   return waitFor(`document.querySelector('[role="dialog"][aria-label="模型"]')`)
 }
 const closePicker = async () => {
-  await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+  await evaluate(
+    `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`
+  )
   await sleep(150)
 }
 const sendMessage = async (text) => {
@@ -326,13 +332,20 @@ try {
              localStorage.setItem('chat-demo:disclaimer-ack', '1');`,
   })
   await send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/` })
-  await waitFor(`document.getElementById('root') && document.getElementById('root').children.length > 0`)
+  await waitFor(
+    `document.getElementById('root') && document.getElementById('root').children.length > 0`
+  )
   await evaluate(clickByText('我知道了'))
   await sleep(300)
 
   // ---- A. 清单来自接口，芯片显示默认模型与默认档 ----
-  check('拉到了 /models 桩数据', (await waitFor(`document.querySelector('[data-role="model-chip"]')`)) >= 0)
-  await waitFor(`(document.querySelector('[data-role="model-chip"]') || {}).textContent.includes('Probe Alpha')`)
+  check(
+    '拉到了 /models 桩数据',
+    (await waitFor(`document.querySelector('[data-role="model-chip"]')`)) >= 0
+  )
+  await waitFor(
+    `(document.querySelector('[data-role="model-chip"]') || {}).textContent.includes('Probe Alpha')`
+  )
   const chip0 = await chipText()
   check('芯片显示默认模型与默认档', chip0.includes('Probe Alpha') && chip0.includes('高'), chip0)
   check('/models 至少被请求过一次', modelsHits >= 1, String(modelsHits))
@@ -340,7 +353,11 @@ try {
   // 主页默认档是高：胶囊应带高亮，且与联网搜索选中态用同一组颜色
   const homeChip = await chipState()
   check('主页：高档胶囊带 data-effort=high', homeChip?.effort === 'high', JSON.stringify(homeChip))
-  check('主页：高档胶囊底色不是透明', homeChip?.background !== 'rgba(0, 0, 0, 0)', homeChip?.background)
+  check(
+    '主页：高档胶囊底色不是透明',
+    homeChip?.background !== 'rgba(0, 0, 0, 0)',
+    homeChip?.background
+  )
   const activeBg = homeChip?.background
   await toggleSearch()
   const searchOn = await searchState()
@@ -361,7 +378,8 @@ try {
   await sleep(200)
   const homeBox = await cardBox()
   check('主页：卡片完整落在视口内', insideViewport(homeBox), JSON.stringify(homeBox))
-  const effortButtons = await evaluate(`Array.from(document.querySelectorAll('[role="dialog"][aria-label="模型"] button')).map(function (b) {
+  const effortButtons =
+    await evaluate(`Array.from(document.querySelectorAll('[role="dialog"][aria-label="模型"] button')).map(function (b) {
     return { text: (b.textContent || '').trim(), disabled: b.disabled }
   }).filter(function (b) { return ['关闭', '低', '高', '最高'].indexOf(b.text) >= 0 })`)
   const enabled = effortButtons.filter((item) => !item.disabled).map((item) => item.text)
@@ -370,7 +388,12 @@ try {
     effortButtons.length === 4 && enabled.join(',') === '关闭,低,高,最高',
     JSON.stringify(enabled)
   )
-  check('卡片列出模型与档位', (await evaluate(`document.querySelectorAll('[role="dialog"][aria-label="模型"] [role="radio"]').length`)) >= 9)
+  check(
+    '卡片列出模型与档位',
+    (await evaluate(
+      `document.querySelectorAll('[role="dialog"][aria-label="模型"] [role="radio"]').length`
+    )) >= 9
+  )
 
   // ---- C. 切到不支持最高档的模型，档位按该模型可用档收窄 ----
   check('切到 Probe Text', await evaluate(clickDialogButton('Probe Text')))
@@ -379,10 +402,15 @@ try {
   check('芯片跟着切到 Probe Text', chip1.includes('Probe Text'), chip1)
   await closePicker()
   await openPicker()
-  const textEnabled = await evaluate(`Array.from(document.querySelectorAll('[role="dialog"][aria-label="模型"] button')).filter(function (b) {
+  const textEnabled =
+    await evaluate(`Array.from(document.querySelectorAll('[role="dialog"][aria-label="模型"] button')).filter(function (b) {
     return ['关闭', '低', '高', '最高'].indexOf((b.textContent || '').trim()) >= 0 && !b.disabled
   }).map(function (b) { return (b.textContent || '').trim() })`)
-  check('Probe Text 只有低 / 高，最高被禁用', textEnabled.join(',') === '关闭,低,高', JSON.stringify(textEnabled))
+  check(
+    'Probe Text 只有低 / 高，最高被禁用',
+    textEnabled.join(',') === '关闭,低,高',
+    JSON.stringify(textEnabled)
+  )
 
   // ---- D. 选最高档（Probe Text 不支持）——先换成 Probe Alpha 再选 ----
   await evaluate(clickDialogButton('Probe Alpha'))
@@ -398,8 +426,14 @@ try {
     maxChip?.effort === 'max' && maxChip.background === activeBg,
     JSON.stringify(maxChip)
   )
-  const shotActive = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
-  await writeFile(join(REPO, 'screenshots', 'model-chip-active.png'), Buffer.from(shotActive.result.data, 'base64'))
+  const shotActive = await send('Page.captureScreenshot', {
+    format: 'png',
+    captureBeyondViewport: false,
+  })
+  await writeFile(
+    join(REPO, 'screenshots', 'model-chip-active.png'),
+    Buffer.from(shotActive.result.data, 'base64')
+  )
   check(
     '每个模型各记一份：probe-alpha 记为 max',
     (await evaluate(
@@ -428,8 +462,16 @@ try {
   const sent = requests.at(-1)
   check('发出了 /messages', Boolean(sent), JSON.stringify(sent?.model))
   check('请求体带上会话选的模型', sent?.model === 'probe-text', String(sent?.model))
-  check('请求体带 output_config.effort', sent?.output_config?.effort === 'high', JSON.stringify(sent?.output_config))
-  check('开思考时 thinking.type 为 enabled', sent?.thinking?.type === 'enabled', JSON.stringify(sent?.thinking))
+  check(
+    '请求体带 output_config.effort',
+    sent?.output_config?.effort === 'high',
+    JSON.stringify(sent?.output_config)
+  )
+  check(
+    '开思考时 thinking.type 为 enabled',
+    sent?.thinking?.type === 'enabled',
+    JSON.stringify(sent?.thinking)
+  )
   void waited
 
   // ---- G. 会话建立后选择仍在；恢复默认回到设置值 ----
@@ -462,10 +504,15 @@ try {
   await openPicker()
   await evaluate(clickDialogButton('Probe Plain'))
   await sleep(200)
-  const plainEnabled = await evaluate(`Array.from(document.querySelectorAll('[role="dialog"][aria-label="模型"] button')).filter(function (b) {
+  const plainEnabled =
+    await evaluate(`Array.from(document.querySelectorAll('[role="dialog"][aria-label="模型"] button')).filter(function (b) {
     return ['关闭', '低', '高', '最高'].indexOf((b.textContent || '').trim()) >= 0 && !b.disabled
   }).map(function (b) { return (b.textContent || '').trim() })`)
-  check('没有 effort 的模型只剩「关闭」可用', plainEnabled.join(',') === '关闭', JSON.stringify(plainEnabled))
+  check(
+    '没有 effort 的模型只剩「关闭」可用',
+    plainEnabled.join(',') === '关闭',
+    JSON.stringify(plainEnabled)
+  )
   await closePicker()
   const chip5 = await chipText()
   check('芯片显示关闭', chip5.includes('关闭'), chip5)
@@ -475,13 +522,27 @@ try {
     offChip?.effort === 'off' && offChip.background === 'rgba(0, 0, 0, 0)',
     JSON.stringify(offChip)
   )
-  const shotOff = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
-  await writeFile(join(REPO, 'screenshots', 'model-chip-off.png'), Buffer.from(shotOff.result.data, 'base64'))
+  const shotOff = await send('Page.captureScreenshot', {
+    format: 'png',
+    captureBeyondViewport: false,
+  })
+  await writeFile(
+    join(REPO, 'screenshots', 'model-chip-off.png'),
+    Buffer.from(shotOff.result.data, 'base64')
+  )
   await sendMessage('探针：关闭思考发送')
   await sleep(1200)
   const sent2 = requests.at(-1)
-  check('关闭时请求体不带 output_config', sent2?.output_config === undefined, JSON.stringify(sent2?.output_config))
-  check('关闭时 thinking.type 为 disabled', sent2?.thinking?.type === 'disabled', JSON.stringify(sent2?.thinking))
+  check(
+    '关闭时请求体不带 output_config',
+    sent2?.output_config === undefined,
+    JSON.stringify(sent2?.output_config)
+  )
+  check(
+    '关闭时 thinking.type 为 disabled',
+    sent2?.thinking?.type === 'disabled',
+    JSON.stringify(sent2?.thinking)
+  )
   check('关闭时模型是 probe-plain', sent2?.model === 'probe-plain', String(sent2?.model))
 
   // ---- I. 会话里记着一个清单里没有的模型 id：芯片要显示 id 本身，不能卡在加载占位 ----
@@ -490,7 +551,9 @@ try {
   const timeOrigin = await evaluate('performance.timeOrigin')
   await send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/` })
   await waitFor(`performance.timeOrigin !== ${timeOrigin}`)
-  await waitFor(`document.getElementById('root') && document.getElementById('root').children.length > 0`)
+  await waitFor(
+    `document.getElementById('root') && document.getElementById('root').children.length > 0`
+  )
   await waitFor(`!!document.querySelector('[data-role="model-chip"]')`)
   await sleep(500)
   const chip6 = await chipText()
@@ -503,9 +566,15 @@ try {
   const originBeforeKey = await evaluate('performance.timeOrigin')
   await send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/` })
   await waitFor(`performance.timeOrigin !== ${originBeforeKey}`)
-  await waitFor(`document.getElementById('root') && document.getElementById('root').children.length > 0`)
+  await waitFor(
+    `document.getElementById('root') && document.getElementById('root').children.length > 0`
+  )
   await sleep(1500)
-  check('换 Key 后清单重新拉取（缓存不跨 Key）', modelsHits > hitsBefore, `${hitsBefore} → ${modelsHits}`)
+  check(
+    '换 Key 后清单重新拉取（缓存不跨 Key）',
+    modelsHits > hitsBefore,
+    `${hitsBefore} → ${modelsHits}`
+  )
 
   // ---- K. 续写一条只有 thinking 布尔值的旧回复：请求体必须仍是开思考 ----
   // 这条盯的是复审修掉的 bug 1：会话当前选「关闭」时，旧回复的思考不能被续丢。
@@ -513,7 +582,9 @@ try {
   const originContinue = await evaluate('performance.timeOrigin')
   await send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/` })
   await waitFor(`performance.timeOrigin !== ${originContinue}`)
-  await waitFor(`document.getElementById('root') && document.getElementById('root').children.length > 0`)
+  await waitFor(
+    `document.getElementById('root') && document.getElementById('root').children.length > 0`
+  )
   const seeded = await evaluate(`new Promise(function (resolve, reject) {
     var req = indexedDB.open('chat-demo')
     req.onerror = function () { reject(req.error) }
@@ -537,7 +608,8 @@ try {
             thinking: true,
             prefix: true,
             status: 'stopped',
-            blocks: [{ type: 'text', text: '旧回答' }]
+            blocks: [{ type: 'text', text: '旧回答' }],
+            latestReminder: '2026-12-01,星期一,Web,中文',
           }
         ]
       })
@@ -556,7 +628,9 @@ try {
   const originContinue2 = await evaluate('performance.timeOrigin')
   await send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/` })
   await waitFor(`performance.timeOrigin !== ${originContinue2}`)
-  await waitFor(`document.getElementById('root') && document.getElementById('root').children.length > 0`)
+  await waitFor(
+    `document.getElementById('root') && document.getElementById('root').children.length > 0`
+  )
   await sleep(400)
   await evaluate(`(function () {
     var button = document.querySelector('button[aria-label="打开边栏"]')
@@ -577,8 +651,20 @@ try {
     return null
   })()`)
   if (opened) {
-    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: opened.x, y: opened.y, button: 'left', clickCount: 1 })
-    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: opened.x, y: opened.y, button: 'left', clickCount: 1 })
+    await send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x: opened.x,
+      y: opened.y,
+      button: 'left',
+      clickCount: 1,
+    })
+    await send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x: opened.x,
+      y: opened.y,
+      button: 'left',
+      clickCount: 1,
+    })
   }
   check('点开旧会话', Boolean(opened))
   await waitFor(bodyHas('旧回答'))
@@ -587,8 +673,16 @@ try {
   await sleep(1500)
   const continued = requests.length > requestsBeforeContinue ? requests.at(-1) : undefined
   check('续写真的发了请求', Boolean(continued))
-  check('续写保留思考（thinking.type 为 enabled）', continued?.thinking?.type === 'enabled', JSON.stringify(continued?.thinking))
-  check('续写档位按旧开关还原成「高」', continued?.output_config?.effort === 'high', JSON.stringify(continued?.output_config))
+  check(
+    '续写保留思考（thinking.type 为 enabled）',
+    continued?.thinking?.type === 'enabled',
+    JSON.stringify(continued?.thinking)
+  )
+  check(
+    '续写档位按旧开关还原成「高」',
+    continued?.output_config?.effort === 'high',
+    JSON.stringify(continued?.output_config)
+  )
 
   // ---- L. 同一会话切换 pro / flash，直接抓请求体比较扩展字段 ----
   await openPicker()
@@ -599,7 +693,24 @@ try {
   await sleep(800)
   const pro = requests.length > beforePro ? requests.at(-1) : undefined
   check('pro 请求确实发出', pro?.model === 'deepseek-v4-pro', pro?.model)
-  check('pro 不带 tools、title、safety_check', pro && !('tools' in pro) && !('title' in pro) && !('safety_check' in pro), JSON.stringify({ tools: pro?.tools, title: pro?.title, safety_check: pro?.safety_check }))
+  check(
+    'pro 不带 tools、title、safety_check',
+    pro && !('tools' in pro) && !('title' in pro) && !('safety_check' in pro),
+    JSON.stringify({ tools: pro?.tools, title: pro?.title, safety_check: pro?.safety_check })
+  )
+  check(
+    'pro 的 messages 不含 latest_reminder',
+    Array.isArray(pro?.messages) &&
+      pro.messages.every((message) => message.role !== 'latest_reminder'),
+    JSON.stringify((pro?.messages || []).map((message) => message.role))
+  )
+  check(
+    'pro 仍保留历史与当前提问',
+    Array.isArray(pro?.messages) &&
+      pro.messages.some((message) => message.role === 'user') &&
+      pro.messages.some((message) => message.role === 'assistant'),
+    JSON.stringify((pro?.messages || []).map((message) => message.role))
+  )
 
   await openPicker()
   check('切回 flash', await evaluate(clickDialogButton('DeepSeek Flash')))
@@ -610,7 +721,28 @@ try {
   await sleep(800)
   const flash = requests.length > beforeFlash ? requests.at(-1) : undefined
   check('flash 请求确实发出', flash?.model === 'deepseek-flash', flash?.model)
-  check('flash 保留搜索、读链接与安全审核', flash?.tools?.some((tool) => tool.name === 'deepseek_web_search') && flash?.tools?.some((tool) => tool.name === 'deepseek_read_url') && flash?.safety_check?.level === 'high', JSON.stringify({ tools: flash?.tools, safety_check: flash?.safety_check }))
+  check(
+    'flash 保留搜索、读链接与安全审核',
+    flash?.tools?.some((tool) => tool.name === 'deepseek_web_search') &&
+      flash?.tools?.some((tool) => tool.name === 'deepseek_read_url') &&
+      flash?.safety_check?.level === 'high',
+    JSON.stringify({ tools: flash?.tools, safety_check: flash?.safety_check })
+  )
+  check(
+    'flash 仍带 latest_reminder',
+    Array.isArray(flash?.messages) &&
+      flash.messages.some((message) => message.role === 'latest_reminder'),
+    JSON.stringify((flash?.messages || []).map((message) => message.role))
+  )
+  check(
+    'flash 的每条 latest_reminder 都紧挨 user 之前',
+    Array.isArray(flash?.messages) &&
+      flash.messages.every(
+        (message, index) =>
+          message.role !== 'latest_reminder' || flash.messages[index + 1]?.role === 'user'
+      ),
+    JSON.stringify((flash?.messages || []).map((message) => message.role))
+  )
 
   const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
   await writeFile(SHOT, Buffer.from(shot.result.data, 'base64'))

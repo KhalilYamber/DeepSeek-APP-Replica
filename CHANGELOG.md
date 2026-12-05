@@ -2,6 +2,15 @@
 
 本项目的显著变更记在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.4.35] — 2026-12-05
+
+### 修复 — pro 请求不再携带 `latest_reminder` 角色
+
+- 服务端对 `deepseek-v4-pro` 明确拒绝 `role: "latest_reminder"` 消息。0.4.34 只排除了顶层 `tools` / `title` / `safety_check`，历史与当前轮次的快照仍随 `messages` 发出，所以 pro 一发起对话就报错。
+- 改法：`models/parse.ts` 拆出 `supportsReminderRole(model)`（当前白名单仍是 `deepseek-flash`，与顶层扩展字段分开命名）；`reply.ts` 的 `toRequestMessages` 新增 `includeReminder`，为假时历史与当前快照都不插入，本地 `latestReminder` 快照原样保留；`store.ts` 按实际请求模型传入。
+- 证据：`test/reply-reminder.test.ts` **5 条**（pro 新会话、flash 保持与位置、flash 去重、pro 续写、快照不被修改）；`_probe/model-picker.mjs` 补 `messages[].role` 抓包断言，**52/52**（pro 的 messages 为 `["user","assistant","user"]`、无 `latest_reminder`；flash 仍带两条且都紧挨 `user` 之前）。全量测试 **333 条**。
+- 未验证：真实 pro SSE 未发付费请求；移除该角色后是否还有别的字段被拒，需用户安装后实测。版本只做本机验收包，不推 tag、不发 Release。
+
 ## [0.4.34] — 2026-12-05
 
 ### 修复与降级

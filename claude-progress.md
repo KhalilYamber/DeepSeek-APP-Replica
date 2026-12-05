@@ -1142,3 +1142,12 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 全局门：`pnpm type` 0、`pnpm lint` 0（176 文件，0 警告）、`pnpm test` 0（328/328）、`pnpm build` 0、`node tools/scan-compat.mjs` 0（error 0 / hint 1 / info 9）、`./init.ps1` 0。全仓 `pnpm exec oxfmt --check .` 退出 1，87 个格式差异；开工前干净基线已有 86 个，受本轮文件范围约束未批量改无关文件。本轮新增的 12 个源码／测试／探针文件格式检查退出 0。
 - APK：`release/DS-Echo-0.4.34-20261205-debug.apk`，10,699,362 字节，SHA-256 `C1E5B8558AE662EF59397DFC30E06730F4391DE18034B446DFD54A2494B3288E`。`_probe/verify-apk.mjs` 退出 0：包名 `com.yang.adeepseek`、versionCode 434、证书 SHA-256 `b260ff66942b48c4c2a6e8ede02f5f4c4cd0c9a5335b4652c54d11d50f414db7` 与旧包一致，APK 内 180 个 dist 文件逐字节匹配。无目标真机、无真实 pro 请求、无覆盖安装实测；截图与原始探针数据均在忽略版本控制的 `screenshots/`。
 
+### Session 051
+
+- 日期：2026-12-05；版本 0.4.35 / versionCode 435。修复用户安装 0.4.34 后实测到的 pro 报错：服务端拒绝 `role: "latest_reminder"`。
+- 根因：0.4.34 只挡了顶层 `tools` / `title` / `safety_check`，`toRequestMessages` 仍把历史与当前快照插进 `messages`；`_probe/model-picker.mjs` 原先只查顶层扩展字段，漏了消息角色，所以 48/48 不足以证明 pro 可用。
+- 改法：`models/parse.ts` 抽出 `EXTENDED_MODE_MODELS` 并新增 `supportsReminderRole(model)`；`reply.ts` 的 `toRequestMessages` 增加 `includeReminder`，为假时历史与当前快照都不插入；`store.ts` 按实际请求模型传入。本地 `latestReminder` 快照与 flash 行为不变。
+- 验证：`test/reply-reminder.test.ts` 5 条；`_probe/model-picker.mjs` 补角色断言后 **52/52**（pro 的 messages 为 `user/assistant/user`、无 reminder；flash 仍有两条且紧挨 user 之前）。`pnpm type` 0 / `pnpm lint` 0（176 文件）/ `pnpm test` **333/333** / `pnpm build` 0 / `scan-compat` error 0。
+- APK：`release/DS-Echo-0.4.35-20261205-debug.apk`，**10,465,561 字节**，SHA-256 `56468DD07C2487D0F6B09C74E36DDD2B96299932A1CAD897AC1A32C7E21F3EEF`；`_probe/verify-apk.mjs` 退出 0：包名 `com.yang.adeepseek`、versionCode 435、证书 `b260ff66…4d4b7` 与旧包一致，APK 内 180 个 dist 文件逐字节匹配。
+- 未验证：真实 pro SSE 未发付费请求；移除该角色后是否还有别的字段被拒绝，需用户安装后实测。P8 保持 `inferred`。
+
