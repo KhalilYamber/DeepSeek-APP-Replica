@@ -1395,6 +1395,24 @@
         "2026-11-21 本机 Chrome 无头：走 React 受控链路（原生 setter + input 事件），不是直接写 localStorage"
       ],
       "notes": "只持久化文本；附件是 File 对象无法序列化，仍只在内存。删除会话时草稿一并清掉（原有的 clearDraft 已经覆盖）。"
+    },
+    {
+      "id": "brand-001",
+      "priority": 2,
+      "area": "branding",
+      "title": "应用图标与启动屏换成蓝底白鲸",
+      "user_visible_behavior": "桌面图标是蓝底白色鲸尾与水波；圆形图标与自适应图标裁切正常；冷启动先看到同色蓝底与白鲸，再进入界面。",
+      "status": "inferred",
+      "verification": [
+        "`tools/gen-icons.py` 从源图去掉黑边并生成 5 档 legacy、5 档 foreground、11 张 splash；尺寸核对：ic_launcher 48/72/96/144/192、foreground 108/162/216/324/432、splash 沿用原 11 张尺寸",
+        "`values/ic_launcher_background.xml` 为 `#2F85FC`；`mipmap-anydpi-v26/ic_launcher.xml` 与 round 共用该背景与前景",
+        "`pnpm build` / `cap sync android` / `gradlew assembleDebug` / `_probe/verify-apk.mjs` 全部通过；APK 内资源可解包核对"
+      ],
+      "evidence": [
+        "源图 1254×1254 JPEG，黑边左 64 / 上 58 / 右 63 / 下 62；蓝色主色 #2F85FC；白鲸包围盒约 750×478",
+        "预览图 screenshots/icon-preview.png（不进版本控制）"
+      ],
+      "notes": "真机桌面、圆形裁切与冷启动画面未验，保持 inferred；Android 12+ 启动屏由系统取应用图标，旧版走 splash.png。"
     }
   ]
 }
