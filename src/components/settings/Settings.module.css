@@ -462,6 +462,11 @@
     min-height: 44px;
   }
 
+  .helpButton {
+    width: 36px;
+    height: 36px;
+  }
+
   .locationCell {
     gap: 12px;
   }
@@ -826,4 +831,152 @@
 
 .capabilityRow:first-child td {
   border-top: none;
+}
+
+/* 设置页帮助入口：圆圈问号，与标签同一行；点击区域 32×32 起（窄屏再加到 36） */
+.helpButton {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  margin-left: 6px;
+  padding: 0;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 50%;
+  background-color: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  font-weight: 500;
+  vertical-align: middle;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  transition:
+    background-color var(--ds-transition-duration) var(--ds-ease-in-out),
+    color var(--ds-transition-duration) var(--ds-ease-in-out);
+
+  &:hover {
+    background-color: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+
+  &:focus-visible {
+    box-shadow: 0 0 0 2px var(--dsw-alias-button-primary-fill);
+  }
+}
+
+/* 采样参数：一个明确的分组框，标题行里带说明入口与「恢复默认」 */
+.samplingGroup {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  margin: 10px 0 4px;
+  padding: 2px 16px 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background-color: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.samplingHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+}
+
+.samplingHeading {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.samplingStatus {
+  margin-bottom: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* 分组内的行不再各画一条分隔线：范围已经由外框给出 */
+.samplingGroup .cell {
+  min-height: 52px;
+  padding: 8px 0;
+  box-shadow: none;
+}
+
+.samplingGroup .backgroundDimRow {
+  margin-top: 0;
+  padding-bottom: 6px;
+}
+
+.samplingHint {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--dsw-alias-border-l2-darkmode-thin);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* 帮助弹窗：正文长，正文区自己滚，标题与关闭按钮留在原处 */
+.helpDialog {
+  width: 520px;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+}
+
+.helpDialogMain {
+  min-height: 0;
+}
+
+.helpBody {
+  max-height: 52vh;
+  max-height: min(52vh, 420px);
+  margin: 0 -24px;
+  padding: 0 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.helpSection + .helpSection {
+  margin-top: 14px;
+}
+
+.helpHeading {
+  margin: 0 0 6px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
+}
+
+.helpParagraph {
+  margin: 0;
+  font-size: 13px;
+  line-height: 21px;
+
+  & + & {
+    margin-top: 8px;
+  }
+}
+
+.helpList {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 21px;
+
+  & li + li {
+    margin-top: 6px;
+  }
 }

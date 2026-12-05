@@ -176,26 +176,47 @@
 
 .samplingRow {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 6px;
   padding: 2px 4px;
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
 }
 
+/* 两行按钮组上下相邻，给一点呼吸；末行与「恢复默认」之间仍走 .reset 的 margin-top */
+.samplingRow + .samplingRow {
+  margin-top: 6px;
+}
+
+.samplingHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .samplingLabel {
   flex: 0 0 44px;
 }
 
-.samplingSelect {
+.samplingModes {
+  display: flex;
   flex: 1;
+  gap: 4px;
   min-width: 0;
-  padding: 3px 4px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 6px;
-  background: var(--dsw-specific-input-major);
-  color: var(--dsw-alias-label-primary);
-  font-size: 12px;
+}
+
+/* 借 effortItem 的外观，只放开它的固定高度：文案换行时按钮长高，点击区不小于 32px */
+.samplingMode {
+  height: auto;
+  min-height: 32px;
+  padding: 4px 6px;
+  line-height: 1.2;
+}
+
+.samplingSlider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .samplingRange {

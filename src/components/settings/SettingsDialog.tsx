@@ -65,8 +65,9 @@ import { Modal } from '../base/Modal.js'
 import { Select, type SelectOption } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
 import { ApiKeyConfirm, ApiKeyField, useApiKeyEditor } from './ApiKeyField.js'
+import { HelpDialog, SettingsHelpButton } from './HelpDialog.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
-import { DEFAULT_SAMPLING, samplingApplies, samplingBothCustom } from '../../services/sampling.js'
+import { samplingApplies, samplingBothCustom } from '../../services/sampling.js'
 import styles from './Settings.module.css'
 
 /**
@@ -190,6 +191,8 @@ const SettingsContent = () => {
       </Modal>
       {historyImport.file ? <ImportConfirm historyImport={historyImport} /> : null}
       {historyDelete.opened ? <DeleteAllConfirm historyDelete={historyDelete} /> : null}
+      {/* 常驻挂载：帮助关掉之后由它把焦点还给入口按钮 */}
+      <HelpDialog />
     </>
   )
 }
@@ -641,12 +644,15 @@ const errorStatus = (key: TranslationKey, error: unknown): Status => ({
 
 const SettingCell = ({
   label,
+  labelExtra,
   description,
   status,
   action,
   className,
 }: {
   label: string
+  /** 与标签同一行的附加控件（如帮助入口） */
+  labelExtra?: ReactNode
   description?: string
   status: Status
   action: ReactNode
@@ -656,7 +662,10 @@ const SettingCell = ({
   return (
     <div className={clsx(styles.cell, styles.row, className)}>
       <div className={styles.text}>
-        <div className={styles.label}>{label}</div>
+        <div className={styles.label}>
+          {label}
+          {labelExtra}
+        </div>
         {status || description ? (
           <div className={clsx(styles.description, status?.error && styles.error)}>
             {status
@@ -741,6 +750,7 @@ const ModelsSetting = () => {
       />
       <SettingCell
         label={t('settingsDefaultEffort')}
+        labelExtra={<SettingsHelpButton topic="thinking" />}
         description={
           levels.length === 0
             ? `${t('settingsDefaultEffortDesc')}（${t('modelPickerEffortHint')}）`
@@ -788,15 +798,27 @@ const SamplingSetting = () => {
   ]
 
   return (
-    <>
-      <SettingCell
-        label={t('samplingTitle')}
-        description={applies ? t('samplingApplies') : t('samplingNotApplies')}
-        status={null}
-        action={null}
-      />
+    <div className={styles.samplingGroup}>
+      <div className={styles.samplingHeader}>
+        <div className={styles.samplingHeading}>
+          <span>{t('samplingTitle')}</span>
+          <SettingsHelpButton topic="sampling" />
+        </div>
+        <Button
+          variant="outlined"
+          size="m"
+          className={styles.cellButton}
+          onClick={() => setSampling({ temperature: null, topP: null })}
+        >
+          {t('samplingReset')}
+        </Button>
+      </div>
+      <div className={styles.samplingStatus}>
+        {applies ? t('samplingApplies') : t('samplingNotApplies')}
+      </div>
       <SettingCell
         label={t('samplingTemperature')}
+        labelExtra={<SettingsHelpButton topic="temperature" />}
         status={null}
         action={
           <Select
@@ -830,6 +852,7 @@ const SamplingSetting = () => {
       ) : null}
       <SettingCell
         label={t('samplingTopP')}
+        labelExtra={<SettingsHelpButton topic="topP" />}
         status={null}
         action={
           <Select
@@ -857,16 +880,9 @@ const SamplingSetting = () => {
         </label>
       ) : null}
       {samplingBothCustom(sampling) ? (
-        <div className={styles.cell}>
-          <div className={styles.description}>{t('samplingBothHint')}</div>
-        </div>
+        <div className={styles.samplingHint}>{t('samplingBothHint')}</div>
       ) : null}
-      <div className={styles.cell}>
-        <Button variant="outlined" size="m" onClick={() => setSampling({ ...DEFAULT_SAMPLING })}>
-          {t('samplingReset')}
-        </Button>
-      </div>
-    </>
+    </div>
   )
 }
 

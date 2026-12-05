@@ -1,11 +1,13 @@
 import { useState } from 'react'
+import { Button } from '../base/Button.js'
 import { IconEditOutline16 } from '../base/icons.js'
 import { useSettings } from '../../services/settings.js'
 import { useIsMobile } from '../../app/viewport.js'
 import { IconButton } from '../base/IconButton.js'
 import { useImeEnter } from '../base/useImeEnter.js'
-import { useApiKeyForm } from './useApiKeyForm.js'
-import { useTranslate } from '../../i18n/index.js'
+import type { ConnectionTestFailureCode } from '../../services/api/connectionTest.js'
+import { useApiKeyConnectionTest, useApiKeyForm, type ApiKeyTestState } from './useApiKeyForm.js'
+import { useTranslate, type TranslationKey } from '../../i18n/index.js'
 import styles from './Settings.module.css'
 
 /** API Key 的编辑状态：输入框与移动端底部的「确定」按钮共用 */
@@ -18,12 +20,50 @@ export const useApiKeyEditor = () => {
 
 type ApiKeyEditor = ReturnType<typeof useApiKeyEditor>
 
+/** 测试失败的原因 → 文案。进行中与成功各自只有一句，不在表里 */
+const CONNECTION_ERROR_TEXT: Record<ConnectionTestFailureCode, TranslationKey> = {
+  noKey: 'connectionNoKey',
+  authFailed: 'connectionAuthFailed',
+  forbidden: 'connectionForbidden',
+  rateLimited: 'connectionRateLimited',
+  serverError: 'connectionServerError',
+  network: 'connectionNetworkError',
+  invalidResponse: 'connectionInvalidResponse',
+  timeout: 'connectionTimeout',
+}
+
+/** 按钮上的字随状态走：测试中告知在等，失败后变成可再点一次的「重试」 */
+const connectionButtonText = (state: ApiKeyTestState): TranslationKey => {
+  if (state.status === 'testing') {
+    return 'connectionTesting'
+  }
+  return state.status === 'error' ? 'connectionRetry' : 'connectionTest'
+}
+
+/** 结果行：失败红字，成功与「还没有 Key」灰字；测试中不重复，按钮上已经写着 */
+const ConnectionTestStatus = ({ state, canTest }: { state: ApiKeyTestState; canTest: boolean }) => {
+  const t = useTranslate()
+  if (state.status === 'testing') {
+    return null
+  }
+  if (state.status === 'success') {
+    return <div className={styles.description}>{t('connectionSuccess')}</div>
+  }
+  if (state.status === 'error') {
+    return <div className={styles.error}>{t(CONNECTION_ERROR_TEXT[state.code])}</div>
+  }
+  return canTest ? null : <div className={styles.description}>{t('connectionNoKey')}</div>
+}
+
 /** API Key：保存后只显示掩码，点编辑按钮才能重新输入 */
 export const ApiKeyField = ({ editor }: { editor: ApiKeyEditor }) => {
   const t = useTranslate()
   const isMobile = useIsMobile()
   const ime = useImeEnter()
   const { apiKey, editing, setEditing, form, showInput } = editor
+  // 编辑中测输入框里的值，否则测已保存的 Key；编辑内容为空时没有可测对象，按钮禁用
+  const targetKey = apiKey && !editing ? apiKey : form.value.trim()
+  const test = useApiKeyConnectionTest(targetKey)
 
   return (
     <div className={styles.cell}>
@@ -84,6 +124,18 @@ export const ApiKeyField = ({ editor }: { editor: ApiKeyEditor }) => {
             ) : null}
           </div>
         )}
+        <div className={styles.row}>
+          <Button
+            variant="outlined"
+            size="s"
+            // 没有可测的 Key 时禁用；测试中禁用，避免连点并发
+            disabled={!test.canTest || test.state.status === 'testing'}
+            onClick={() => void test.start()}
+          >
+            {t(connectionButtonText(test.state))}
+          </Button>
+        </div>
+        <ConnectionTestStatus state={test.state} canTest={test.canTest} />
         {showInput && form.error ? <div className={styles.error}>{form.error}</div> : null}
       </div>
     </div>

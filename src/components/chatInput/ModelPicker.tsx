@@ -27,6 +27,19 @@ const EFFORT_LABELS: Record<EffortMode, TranslationKey> = {
   max: 'effortMax',
 }
 
+/** 采样参数的一档：undefined 跟随默认、null 服务端默认、数字自定义 */
+type SamplingState = 'follow' | 'default' | 'custom'
+
+/** 三档的文案；数组顺序即按钮排列顺序 */
+const SAMPLING_STATES: readonly { state: SamplingState; label: TranslationKey }[] = [
+  { state: 'follow', label: 'samplingFollowDefault' },
+  { state: 'default', label: 'samplingServerDefault' },
+  { state: 'custom', label: 'samplingCustom' },
+]
+
+/** 没设过值直接点「自定义」时的落点，取中性值：只换档位，不换行为 */
+const SAMPLING_NEUTRAL = 1
+
 /** 模型短名：接口没给 name 时退回 id，窄屏由 CSS 截断 */
 const modelName = (model: ModelInfo | undefined) => model?.name ?? model?.id ?? ''
 
@@ -67,6 +80,14 @@ export const ModelPicker = ({ sessionId }: { sessionId: string | null }) => {
     value === undefined ? 'follow' : value === null ? 'default' : 'custom'
   const setSamplingField = (key: 'temperature' | 'topP', value: number | null | undefined) => {
     setSessionPrefs(sessionId, { sampling: { ...sessionSampling, [key]: value } })
+  }
+  // 只动点名的那一项：「跟随默认」清掉会话覆盖，「服务端默认」写 null，「自定义」落到当前解析值
+  const chooseSampling = (key: 'temperature' | 'topP', state: SamplingState) => {
+    if (state === 'custom') {
+      setSamplingField(key, resolvedSampling[key] ?? SAMPLING_NEUTRAL)
+      return
+    }
+    setSamplingField(key, state === 'follow' ? undefined : null)
   }
   const active = effortChipActive(effective.effort)
   const close = () => setOpen(false)
@@ -173,34 +194,40 @@ export const ModelPicker = ({ sessionId }: { sessionId: string | null }) => {
                 const resolved = resolvedSampling[key]
                 return (
                   <div key={key} className={styles.samplingRow}>
-                    <span className={styles.samplingLabel}>{t(label)}</span>
-                    <select
-                      className={styles.samplingSelect}
-                      value={state}
-                      aria-label={t(label)}
-                      onChange={(event) => {
-                        const next = event.target.value as 'follow' | 'default' | 'custom'
-                        if (next === 'follow') {
-                          setSamplingField(key, undefined)
-                        } else if (next === 'default') {
-                          setSamplingField(key, null)
-                        } else {
-                          setSamplingField(key, resolved ?? (key === 'temperature' ? 1 : 1))
-                        }
-                      }}
-                    >
-                      <option value="follow">{t('samplingFollowDefault')}</option>
-                      <option value="default">{t('samplingServerDefault')}</option>
-                      <option value="custom">{t('samplingCustom')}</option>
-                    </select>
+                    <div className={styles.samplingHead}>
+                      <span className={styles.samplingLabel}>{t(label)}</span>
+                      <div
+                        className={styles.samplingModes}
+                        role="radiogroup"
+                        aria-label={t(label)}
+                      >
+                        {SAMPLING_STATES.map((option) => (
+                          <button
+                            key={option.state}
+                            type="button"
+                            role="radio"
+                            aria-checked={state === option.state}
+                            className={clsx(
+                              styles.effortItem,
+                              styles.samplingMode,
+                              state === option.state && styles.selected
+                            )}
+                            onClick={() => chooseSampling(key, option.state)}
+                          >
+                            {t(option.label)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     {state === 'custom' ? (
-                      <>
+                      <div className={styles.samplingSlider}>
                         <input
                           className={styles.samplingRange}
                           type="range"
                           min={min}
                           max={max}
                           step={0.05}
+                          aria-label={t(label)}
                           value={resolved ?? min}
                           onChange={(event) =>
                             setSamplingField(key, Number(event.target.value))
@@ -209,7 +236,7 @@ export const ModelPicker = ({ sessionId }: { sessionId: string | null }) => {
                         <span className={styles.samplingValue}>
                           {(resolved ?? min).toFixed(2)}
                         </span>
-                      </>
+                      </div>
                     ) : null}
                   </div>
                 )

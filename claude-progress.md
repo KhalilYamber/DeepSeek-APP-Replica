@@ -1180,5 +1180,16 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 验证：`test/sampling.test.ts` 25 条；`sampling` 探针 11/11；`model-picker` 52/52；全量 376 条；type / lint / build / scan / init 全绿。
 - APK：`release/DS-Echo-0.4.40-20261205-debug.apk`，**10,860,109 字节**，SHA-256 `C5F764BACD986956DEAF3C89E3C220D87002D8E5E8C152AD05933D1089E2D967`；`verify-apk` 退出 0：包名、versionCode 440、证书一致，180 个 dist 文件逐字节匹配。
 - 未验证：真实付费接口是否采用两项参数；真机控件滚动与点击。
+
+### Session 055
+
+- 日期：2026-12-05；版本 0.4.41 / versionCode 441。设置交互优化。
+- 会话采样：`ModelPicker` 原生 `<select>` 改为卡片内三选一按钮组，pointer 点击不误关父卡片。
+- 设置页：`SamplingSetting` 组成 `samplingGroup`，标题行含问号与「恢复默认」；恢复只写 `{temperature:null, topP:null}`。
+- 连接测试：`connectionTest.ts` 独立 `GET /models`，10 秒覆盖正文；`useApiKeyConnectionTest` 管状态/取消/迟到；`ApiKeyField` 加按钮与分类文案。
+- 帮助：`HelpDialog` + `settingsHelpState`，四个入口；`useNativeShell` 返回键先关帮助。
+- 验证：`_probe/settings-usability.mjs` 36/36；`model-picker` 52/52；`sampling` 11/11；`init.ps1 -SkipInstall` 全绿。
+- 未验证：A6 仅测「收不到响应头」，正文不结束未模拟；Android 原生面板消失、返回键逐层关闭、真机连接测试未验，标 inferred。
+- APK：`release/DS-Echo-0.4.41-20261205-debug.apk`，**10,866,801 字节**，SHA-256 `A42437D1A98A72A52806D6715ECF7B8FEEB2B8853DFC3DA0107DDCD180001710`；`verify-apk` 退出 0：包名、versionCode 441、证书一致，180 个 dist 文件逐字节匹配。
 - 未验证：真实付费接口的采样生效与摘要质量、真机交互。
 

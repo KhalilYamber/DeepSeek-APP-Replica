@@ -3,6 +3,7 @@ import { App as NativeApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { closeSearchPanel, useSearchPanel } from '../components/search/searchPanelState.js'
 import { closeSettings, useSettingsDialog } from '../components/settings/settingsDialogState.js'
+import { closeSettingsHelp, useSettingsHelp } from '../components/settings/settingsHelpState.js'
 import { closeImage, useImageViewer } from '../components/messages/imageViewerState.js'
 import { closeMobileSider, useMobileSider } from '../components/sider/mobileSiderState.js'
 import { newChat, useChatStore } from '../services/chat/store.js'
@@ -42,6 +43,11 @@ const handleBack = () => {
   // 看图是全屏浮层，它是「最上层」，返回键先关它
   if (useImageViewer.getState().image !== null) {
     closeImage()
+    return
+  }
+  // 帮助弹窗叠在设置之上，返回键先关它，不能把设置一起关掉
+  if (useSettingsHelp.getState().topic !== null) {
+    closeSettingsHelp()
     return
   }
   if (useSettingsDialog.getState().open) {

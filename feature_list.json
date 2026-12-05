@@ -1443,6 +1443,21 @@
       ],
       "evidence": ["2026-12-05 本机 Chrome 158 无头 / 390×844；摘要请求用 CDP 桩"],
       "notes": "真实摘要质量、计费与真机交互未验；`toArchive` 不导出检查点，导入 ZIP 后恢复完整上下文。"
+    },
+    {
+      "id": "settings-usability-001",
+      "priority": 1,
+      "area": "settings",
+      "title": "设置交互：应用内采样选择、采样分组、连接测试与四个帮助",
+      "user_visible_behavior": "会话模型卡片用应用内按钮组选温度/Top P 模式，不弹系统面板；设置页采样参数成组，标题行有问号与局部恢复；供应商页有独立测试连接；四个问号打开上层科普弹窗，Esc 与返回键先关帮助。",
+      "status": "inferred",
+      "verification": [
+        "`_probe/settings-usability.mjs` 36/36：A1 会话三选一与父卡片不误关；A2 分组；A3 局部恢复；A4 四个帮助；A5 200/401/403/429/5xx/html/badjson；A6 无响应头 10 秒超时；A7 编辑 Key B 测试 B 且保存仍 A；A8 请求边界；A9 四组尺寸/深色/英文"
+      ],
+      "evidence": [
+        "2026-12-05 本机 Chrome 158 无头 / 1280×800 与 320×640、360×800、390×844；/models 用 CDP 桩"
+      ],
+      "notes": "A6 只测了「收不到响应头」；「响应头已到但正文不结束」未模拟。Android 原生选择面板消失、返回键逐层关闭、真机连接测试未验，标 inferred。"
     }
   ]
 }
