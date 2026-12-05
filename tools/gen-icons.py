@@ -120,12 +120,13 @@ def main() -> None:
     # Render the foreground once at 8x the mdpi canvas, then downscale. Building
     # it at 108 first and enlarging it to 432 blurs the whale by 4.5x.
     master = FOREGROUND_MASTER
-    subject_master = fit(subject, round(master * 0.92))
+    subject_master = fit(subject, round(master * 0.86))
     foreground_master = Image.new("RGBA", (master, master), (0, 0, 0, 0))
-    foreground_master.paste(
+    # alpha_composite, not paste(..., subject_master): pasting an RGBA image with
+    # itself as mask premultiplies RGB and squares alpha, washing out the ripples.
+    foreground_master.alpha_composite(
         subject_master,
         ((master - subject_master.size[0]) // 2, (master - subject_master.size[1]) // 2),
-        subject_master,
     )
 
     round_tile = tile.copy()

@@ -42,7 +42,7 @@ import { useIsMobile } from '../../app/viewport.js'
 import { useChatStore } from '../../services/chat/store.js'
 import { openMobileSider } from '../sider/mobileSiderState.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
-import { clampEffort, normalizeLevel, pickEffortLevels } from '../../services/models/parse.js'
+import { clampEffort, normalizeLevel, pickEffortLevels, supportsExtendedMode } from '../../services/models/parse.js'
 import { ensureModels, refreshModels, useModels } from '../../services/models/store.js'
 import type { EffortLevel, EffortMode, ModelInfo } from '../../services/models/types.js'
 import {
@@ -51,6 +51,7 @@ import {
   setLocale,
   setLocation,
   setModel,
+  setSampling,
   setThemePreference,
   setThinkingEnd,
   setTtsVoice,
@@ -65,6 +66,7 @@ import { Select, type SelectOption } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
 import { ApiKeyConfirm, ApiKeyField, useApiKeyEditor } from './ApiKeyField.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
+import { DEFAULT_SAMPLING, samplingApplies, type SamplingMode } from '../../services/sampling.js'
 import styles from './Settings.module.css'
 
 /**
@@ -155,6 +157,7 @@ const SettingsContent = () => {
               <BackgroundSetting />
               {/* 默认模型与默认思考深度属于个性化：说话方式与新对话的默认档位放在同一页 */}
               <ModelsSetting />
+              <SamplingSetting />
             </>
           ) : section === 'provider' ? (
             <>
@@ -754,6 +757,86 @@ const ModelsSetting = () => {
           />
         }
       />
+    </>
+  )
+}
+
+/** 采样参数：默认 / 温度 / Top P 三选一；只发送用户选中的那一项 */
+const SAMPLING_MODES: Array<{ value: SamplingMode; label: TranslationKey }> = [
+  { value: 'default', label: 'samplingDefault' },
+  { value: 'temperature', label: 'samplingTemperature' },
+  { value: 'topP', label: 'samplingTopP' },
+]
+
+const SamplingSetting = () => {
+  const t = useTranslate()
+  const sampling = useSettings((state) => state.sampling)
+  const modelId = useSettings((state) => state.model)
+  const effort = useSettings((state) => state.effort)
+  const models = useModels((state) => state.models)
+  const activeModel = models.find((item) => item.id === modelId)
+  const shownEffort = activeModel ? clampEffort(effort, activeModel) : effort
+  const applies = samplingApplies(modelId, shownEffort !== 'off', supportsExtendedMode(modelId))
+  const options: SelectOption<SamplingMode>[] = SAMPLING_MODES.map((item) => ({
+    value: item.value,
+    label: t(item.label),
+  }))
+
+  return (
+    <>
+      <SettingCell
+        label={t('samplingTitle')}
+        description={applies ? t('samplingApplies') : t('samplingNotApplies')}
+        status={null}
+        action={
+          <Select
+            ariaLabel={t('samplingTitle')}
+            className={styles.modelSelect}
+            value={sampling.mode}
+            options={options}
+            onChange={(mode) => setSampling({ ...sampling, mode })}
+          />
+        }
+      />
+      {sampling.mode === 'temperature' ? (
+        <label className={styles.backgroundDimRow}>
+          <span>{t('samplingTemperature')}</span>
+          <input
+            type="range"
+            min={0}
+            max={2}
+            step={0.05}
+            value={sampling.temperature}
+            onChange={(event) =>
+              setSampling({ ...sampling, temperature: Number(event.target.value) })
+            }
+          />
+          <span className={styles.rangeValue}>{sampling.temperature.toFixed(2)}</span>
+        </label>
+      ) : null}
+      {sampling.mode === 'topP' ? (
+        <label className={styles.backgroundDimRow}>
+          <span>{t('samplingTopP')}</span>
+          <input
+            type="range"
+            min={0.05}
+            max={1}
+            step={0.05}
+            value={sampling.topP}
+            onChange={(event) => setSampling({ ...sampling, topP: Number(event.target.value) })}
+          />
+          <span className={styles.rangeValue}>{sampling.topP.toFixed(2)}</span>
+        </label>
+      ) : null}
+      <div className={styles.cell}>
+        <Button
+          variant="outlined"
+          size="m"
+          onClick={() => setSampling({ ...DEFAULT_SAMPLING })}
+        >
+          {t('samplingReset')}
+        </Button>
+      </div>
     </>
   )
 }

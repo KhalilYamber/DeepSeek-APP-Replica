@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { createId } from '../../utils/id.js'
 import { ApiError, streamMessage } from '../api/client.js'
+import type { MessageParam } from '../api/types.js'
 import {
   extractFileIds,
   getFileErrorCode,
@@ -22,7 +23,18 @@ import {
 } from '../models/parse.js'
 import { findModel } from '../models/store.js'
 import type { EffortLevel, EffortMode, SessionPrefs } from '../models/types.js'
+import { samplingApplies, samplingRequestFields } from '../sampling.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
+import {
+  applyCompaction,
+  compactionBlock,
+  compactionOnPath,
+  planCompaction,
+  removeCompaction,
+  splitByBudget,
+  toSummaryMessages,
+  type CompactionPlan,
+} from './compaction.js'
 import * as db from './db.js'
 import {
   clearAllDrafts,
@@ -38,6 +50,7 @@ import {
   applyEvent,
   canContinueReply,
   getContextRounds,
+  getReplyText,
   settleReply,
   toRequestMessages,
 } from './reply.js'
@@ -112,6 +125,12 @@ type ChatState = {
   draftPrefs: SessionPrefs
   /** 正在生成回复的会话 */
   streaming: Record<string, AbortController>
+  /** 正在生成摘要的会话；期间禁止发送、续写与重新生成 */
+  compacting: Record<string, boolean>
+  /** 已生成、等待用户确认应用的摘要草稿 */
+  compactionDrafts: Record<string, { summary: string; plan: CompactionPlan; model: string }>
+  /** 最近一次压缩失败的原因；成功或取消后清空 */
+  compactionError: Record<string, string | null>
   searchTarget: { sessionId: string; messageId: string; nonce: number } | null
 }
 
@@ -127,6 +146,9 @@ export const useChatStore = create<ChatState>(() => ({
   activeId: null,
   draftPrefs: {},
   streaming: {},
+  compacting: {},
+  compactionDrafts: {},
+  compactionError: {},
   searchTarget: null,
 }))
 
@@ -771,6 +793,9 @@ export const sendMessage = (targetSessionId: string | null) => {
   if (get().importingHistory || !get().ready) {
     return false
   }
+  if (targetSessionId !== null && get().compacting[targetSessionId]) {
+    return false
+  }
   const prepared = prepareDraftMessage(getDraft(targetSessionId), useUploads.getState().tasks)
   if (!prepared) {
     return false
@@ -846,7 +871,7 @@ export const sendMessage = (targetSessionId: string | null) => {
 
 /** 重新生成当前路径上的回答：在原问题下新增版本，不覆盖旧回答和后续对话。 */
 export const regenerateReply = (sessionId: string, messageId?: string) => {
-  if (get().importingHistory || deletingSessions.has(sessionId)) {
+  if (get().importingHistory || deletingSessions.has(sessionId) || get().compacting[sessionId]) {
     return
   }
   const session = getSession(sessionId)
@@ -872,7 +897,7 @@ export const regenerateReply = (sessionId: string, messageId?: string) => {
 
 /** 编辑提问后新增同父版本，保留原文件；旧问题的所有回答与后续对话仍可切回。 */
 export const editMessage = (sessionId: string, messageId: string, content: string): boolean => {
-  if (get().importingHistory || deletingSessions.has(sessionId)) {
+  if (get().importingHistory || deletingSessions.has(sessionId) || get().compacting[sessionId]) {
     return false
   }
   const session = getSession(sessionId)
@@ -916,7 +941,7 @@ export const selectMessageVersion = (sessionId: string, messageId: string) => {
 
 /** 继续最后一条未完成的回答：保留原消息与开关，仅将新流的内容追加到原块之后。 */
 export const continueReply = (sessionId: string, messageId: string) => {
-  if (get().importingHistory || deletingSessions.has(sessionId)) {
+  if (get().importingHistory || deletingSessions.has(sessionId) || get().compacting[sessionId]) {
     return
   }
   const session = getSession(sessionId)
@@ -955,9 +980,152 @@ export const continueReply = (sessionId: string, messageId: string) => {
   void streamReply(sessionId, reply, { history: path.slice(0, -2), question, prefix: previous })
 }
 
+/** 摘要请求的系统提示；只做压缩，不参与普通对话 */
+const SUMMARY_SYSTEM =
+  '你是一个对话摘要器。把下面这段对话压缩成要点：保留关键事实、决定、数字、待办与未解决问题；不要编造，不要评论，不要保留客套话。只输出摘要正文。'
+
+/** 摘要请求的消息：附件只留占位，assistant 用文本块，避免把 blob 带进去 */
+const summaryParams = (pairs: Parameters<typeof toSummaryMessages>[0]): MessageParam[] =>
+  pairs.flatMap(([user, reply]) => [
+    { role: 'user' as const, content: user.content.trim() || '[附件消息]' },
+    { role: 'assistant' as const, content: [{ type: 'text' as const, text: getReplyText(reply) }] },
+  ])
+
+const summarizeSegment = async (
+  apiKey: string,
+  model: string,
+  pairs: Parameters<typeof toSummaryMessages>[0],
+  signal: AbortSignal
+): Promise<string> => {
+  let text = ''
+  for await (const event of streamMessage(
+    apiKey,
+    {
+      model,
+      system: SUMMARY_SYSTEM,
+      messages: summaryParams(pairs),
+      thinking: { type: 'disabled' },
+    },
+    signal
+  )) {
+    if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
+      text += event.delta.text
+    }
+  }
+  return text.trim()
+}
+
+/** 正在跑的摘要请求；取消或会话删除时中止 */
+const compactionControllers = new Map<string, AbortController>()
+
+/**
+ * 生成摘要草稿：只处理当前可见路径的旧轮次，保留最近两轮；超长时按字符预算分段摘要。
+ * 成功只落草稿，等用户确认后才应用；失败或取消不写会话。
+ */
+export const compactSession = async (sessionId: string): Promise<void> => {
+  if (get().compacting[sessionId] || get().importingHistory) {
+    return
+  }
+  const session = getSession(sessionId)
+  if (!session || getStreamController(sessionId)) {
+    return
+  }
+  const apiKey = useSettings.getState().apiKey
+  if (!apiKey) {
+    set((state) => ({ compactionError: { ...state.compactionError, [sessionId]: 'noKey' } }))
+    return
+  }
+  const plan = planCompaction(getVisibleMessages(session), 2)
+  if (!plan) {
+    set((state) => ({ compactionError: { ...state.compactionError, [sessionId]: 'notEnough' } }))
+    return
+  }
+  const model = session.prefs?.model ?? useSettings.getState().model
+  const info = findModel(model)
+  const limit = info?.contextWindow ?? 1_048_576
+  const reserved = info?.maxOutputTokens ?? 64_000
+  const budget = Math.max(2000, Math.floor((limit - reserved) * 0.5))
+  const controller = new AbortController()
+  compactionControllers.set(sessionId, controller)
+  set((state) => ({
+    compacting: { ...state.compacting, [sessionId]: true },
+    compactionError: { ...state.compactionError, [sessionId]: null },
+  }))
+  try {
+    const summaries: string[] = []
+    for (const segment of splitByBudget(plan.pairs, budget)) {
+      const text = await summarizeSegment(apiKey, model, segment, controller.signal)
+      if (text) {
+        summaries.push(text)
+      }
+    }
+    const summary = summaries.join('\n\n')
+    if (!summary) {
+      throw new Error('摘要为空')
+    }
+    set((state) => ({
+      compactionDrafts: { ...state.compactionDrafts, [sessionId]: { summary, plan, model } },
+    }))
+  } catch (error) {
+    if (!controller.signal.aborted) {
+      set((state) => ({
+        compactionError: {
+          ...state.compactionError,
+          [sessionId]: error instanceof Error ? error.message : String(error),
+        },
+      }))
+    }
+  } finally {
+    compactionControllers.delete(sessionId)
+    set((state) => ({
+      compacting: Object.fromEntries(
+        Object.entries(state.compacting).filter(([id]) => id !== sessionId)
+      ),
+    }))
+  }
+}
+
+export const cancelCompaction = (sessionId: string) => {
+  compactionControllers.get(sessionId)?.abort()
+}
+
+/** 用户确认后应用摘要：只写检查点，原始消息不动 */
+export const applyCompactionDraft = (sessionId: string) => {
+  const draft = get().compactionDrafts[sessionId]
+  if (!draft) {
+    return
+  }
+  updateSession(sessionId, (session) =>
+    applyCompaction(session, {
+      id: createId(),
+      anchorMessageId: draft.plan.anchorMessageId,
+      summary: draft.summary,
+      createdAt: Date.now(),
+      rounds: draft.plan.rounds,
+      model: draft.model,
+    })
+  )
+  persist(sessionId)
+  discardCompactionDraft(sessionId)
+}
+
+export const discardCompactionDraft = (sessionId: string) => {
+  set((state) => ({
+    compactionDrafts: Object.fromEntries(
+      Object.entries(state.compactionDrafts).filter(([id]) => id !== sessionId)
+    ),
+  }))
+}
+
+/** 撤销压缩：原始消息一直都在，删掉检查点即恢复完整请求历史 */
+export const undoCompaction = (sessionId: string) => {
+  updateSession(sessionId, removeCompaction)
+  persist(sessionId)
+}
+
 /** 附件补传失败后重试：保留原回答位置，重新补传并请求 */
 export const retryUpload = (sessionId: string, messageId: string) => {
-  if (get().importingHistory || deletingSessions.has(sessionId)) {
+  if (get().importingHistory || deletingSessions.has(sessionId) || get().compacting[sessionId]) {
     return
   }
   const session = getSession(sessionId)
@@ -1222,25 +1390,50 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           : createLatestReminder(useSettings.getState())
         // 二次兜底：历史残留的档位绝不原样发给不支持的模型
         const effort = requestEffort(initial.effort, model)
-        reply = { ...initial, latestReminder, effort: effort === 'off' ? undefined : effort }
+        const settings = useSettings.getState()
+        const samplingApplied = samplingApplies(
+          model,
+          effort !== 'off',
+          supportsExtendedMode(model)
+        )
+        const currentSampling = samplingApplied
+          ? samplingRequestFields(
+              settings.sampling.mode,
+              settings.sampling.temperature,
+              settings.sampling.topP
+            )
+          : {}
+        // 续写沿用旧回复的采样快照；重新生成与普通发送采用当前设置。
+        const sampling = initial.sampling ?? currentSampling
+        const samplingPatch = Object.keys(sampling).length > 0 ? { sampling } : {}
+        reply = { ...initial, latestReminder, effort: effort === 'off' ? undefined : effort, ...samplingPatch }
         updateReply(sessionId, reply)
         persist(sessionId)
+        const session = getSession(sessionId)
+        const checkpoint =
+          session?.compaction && compactionOnPath(prepared.history, session.compaction)
+            ? session.compaction
+            : undefined
+        const compactThrough = checkpoint?.anchorMessageId
+        const system = checkpoint ? `${SYSTEM_PROMPT}\n\n${compactionBlock(checkpoint)}` : SYSTEM_PROMPT
         const messages = toRequestMessages(
           prepared.history,
           prepared.question,
           prepared.prefix,
           effort !== 'off',
           latestReminder,
-          supportsReminderRole(model)
+          supportsReminderRole(model),
+          compactThrough
         )
         const events = streamMessage(
           useSettings.getState().apiKey ?? '',
           {
             model,
-            system: SYSTEM_PROMPT,
+            system,
             messages,
             thinking: { type: effort === 'off' ? 'disabled' : 'enabled' },
             ...(effort === 'off' ? {} : { output_config: { effort } }),
+            ...sampling,
             ...extendedRequestFields(model, initial.search ?? false, titleRequests.has(controller)),
           },
           controller.signal

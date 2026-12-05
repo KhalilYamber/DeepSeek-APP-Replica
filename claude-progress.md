@@ -1162,3 +1162,13 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - APK：`release/DS-Echo-0.4.36-20261205-debug.apk`，**10,890,101 字节**，SHA-256 `85E8466BCCB6DCE348F31EA1098D719EF155B92D76921565C98713EB7D4A66D5`；`verify-apk` 退出 0：包名、versionCode 436、证书 `b260ff66…4d4b7` 与旧包一致，APK 内 180 个 dist 文件逐字节匹配。
 - 未验证：真机桌面图标、圆形裁切与冷启动画面；Android 12+ 启动屏由系统取应用图标，旧版走 `splash.png`。`brand-001` 保持 `inferred`。
 
+### Session 053
+
+- 日期：2026-12-05；版本 0.4.38 / versionCode 438。新增采样参数与上下文压缩，修图标前景 alpha。
+- 采样：`sampling.ts` 纯函数；设置页三选一（默认 / 温度 / Top P）；请求体只发所选一项；回复保存快照，续写沿用。探针 **6/6**。
+- 压缩：`compaction.ts` 纯函数 + `toRequestMessages` 锚点跳过 + store 摘要/应用/撤销 + 圆环详情面板；按字符预算分段摘要，原始消息不动，检查点按分支锚点生效。
+- 图标：`alpha_composite` 修前景 alpha 被平方，缩放 0.92→0.86。
+- 验证：type / lint / test **361** / build / scan / init 全绿；采样探针 6/6；压缩 UI 探针详情与确认通过，摘要生成的按钮点击在无头环境未稳定通过，标 inferred。
+- APK：`release/DS-Echo-0.4.38-20261205-debug.apk`，**10,859,065 字节**，SHA-256 `33494532C583EABDDF7A051EA3504A73E1E5332DFFA3AE9A9F584E83E2B05D6A`；`verify-apk` 退出 0：包名、versionCode 438、证书与旧包一致，180 个 dist 文件逐字节匹配。
+- 未验证：真实付费接口的采样生效与摘要质量、真机交互。
+

@@ -14,13 +14,13 @@ import {
 } from '../../services/balance.js'
 import {
   budgetModelId,
-  formatTokens,
   latestUsageReply,
   percentOf,
   usedTokens,
 } from '../../services/contextUsage.js'
 import { showToast } from '../base/toastState.js'
 import { onBalanceRefresh } from '../../services/balanceRefresh.js'
+import { useContextPanel } from './contextPanelState.js'
 import styles from './UsageBar.module.css'
 
 /** 余额 60 秒内不重复请求；点一下可以强制刷新 */
@@ -61,6 +61,7 @@ export const UsageBar = memo(function UsageBar({ session }: { session?: Session 
   const [balance, setBalance] = useState<UserBalance | null>(null)
   const [loading, setLoading] = useState(false)
   const lastFetch = useRef(0)
+  const openPanel = useContextPanel((state) => state.open)
 
   const refreshBalance = useCallback(
     // silent：后台自动刷新不显示「…」，避免每次定时器都把数字闪一下
@@ -144,24 +145,9 @@ export const UsageBar = memo(function UsageBar({ session }: { session?: Session 
   }
 
   const onRingClick = () => {
-    if (!apiKey) {
-      showToast({ key: 'usageSetKeyFirst' })
-      return
+    if (session) {
+      openPanel(session.id)
     }
-    if (percent === null || !limit || !reserved) {
-      showToast({ key: usage ? 'usageBudgetUnknown' : 'usageContextEmpty' })
-      return
-    }
-    showToast({
-      key: 'usageContextTip',
-      params: {
-        percent,
-        used: formatTokens(used),
-        reserved: formatTokens(reserved),
-        limit: formatTokens(limit),
-        budget: formatTokens(limit - reserved),
-      },
-    })
   }
 
   return (

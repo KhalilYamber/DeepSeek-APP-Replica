@@ -4,6 +4,7 @@ import type { ChatModel } from './api/types.js'
 import { normalizeLocation, type UserLocation } from './location.js'
 import { isEffortMode, migrateEffort } from './models/parse.js'
 import { DEFAULT_MODEL, type EffortMode } from './models/types.js'
+import { DEFAULT_SAMPLING, normalizeSampling, type SamplingSettings } from './sampling.js'
 
 export type Locale = 'zh-CN' | 'en-US'
 
@@ -35,6 +36,8 @@ type Settings = {
   search: boolean
   siderCollapsed: boolean
   thinkingEnd: ThinkingEnd
+  /** 采样参数：默认 / 温度 / Top P 三选一 */
+  sampling: SamplingSettings
 }
 
 const KEYS = {
@@ -51,6 +54,7 @@ const KEYS = {
   search: 'chat-demo:search',
   siderCollapsed: 'chat-demo:sider-collapsed',
   thinkingEnd: 'chat-demo:thinking-end',
+  sampling: 'chat-demo:sampling',
 } as const
 
 const read = (key: string) => {
@@ -140,6 +144,17 @@ const initialEffortByModel = (): Record<string, EffortMode> => {
   }
 }
 
+/** 采样参数：坏值逐字段回默认，并把归一后的值写回，避免坏存储每次启动都被读一遍 */
+const initialSampling = (): SamplingSettings => {
+  try {
+    const normalized = normalizeSampling(JSON.parse(read(KEYS.sampling) ?? 'null'))
+    write(KEYS.sampling, JSON.stringify(normalized))
+    return normalized
+  } catch {
+    return { ...DEFAULT_SAMPLING }
+  }
+}
+
 /** 启动时先把迁移结果落盘，旧键再留一版方便回滚 */
 const initialEffortValue = initialEffort()
 write(KEYS.effort, initialEffortValue)
@@ -157,6 +172,7 @@ export const useSettings = create<Settings>(() => ({
   search: read(KEYS.search) === 'true',
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
   thinkingEnd: read(KEYS.thinkingEnd) === 'expand' ? 'expand' : 'collapse',
+  sampling: initialSampling(),
 }))
 
 export const setLocale = (locale: Locale) => {
@@ -217,4 +233,9 @@ export const setSearch = (search: boolean) => {
 export const setSiderCollapsed = (siderCollapsed: boolean) => {
   write(KEYS.siderCollapsed, String(siderCollapsed))
   useSettings.setState({ siderCollapsed })
+}
+
+export const setSampling = (sampling: SamplingSettings) => {
+  write(KEYS.sampling, JSON.stringify(sampling))
+  useSettings.setState({ sampling })
 }

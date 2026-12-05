@@ -22,6 +22,7 @@ import { MobileHeader } from '../components/session/MobileHeader.js'
 import { Welcome } from '../components/session/Welcome.js'
 import { ensureApiKey } from '../components/settings/settingsDialogState.js'
 import { SettingsDialog } from '../components/settings/SettingsDialog.js'
+import { ContextPanel } from '../components/session/ContextPanel.js'
 import { ViewportOverlay } from '../components/diag/ViewportOverlay.js'
 import { ImageViewer } from '../components/messages/ImageViewer.js'
 import { DisclaimerDialog } from '../components/disclaimer/DisclaimerDialog.js'
@@ -179,6 +180,7 @@ export const App = () => {
         <SearchPanel />
       </div>
       <SettingsDialog />
+      <ContextPanel />
       {/* 地址里带 #kbdiag 才出现：真机上看视口读数用，平常不渲染任何东西 */}
       <ViewportOverlay />
       <ImageViewer />

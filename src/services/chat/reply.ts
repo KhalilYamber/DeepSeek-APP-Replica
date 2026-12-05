@@ -3,6 +3,7 @@ import type {
   FileBlockParam,
   MessageParam,
   MessageStreamEvent,
+  MessageUsage,
   OutputBlockStart,
   TextBlockParam,
 } from '../api/types.js'
@@ -14,7 +15,29 @@ import type {
   ReplyStatus,
   UserMessage,
 } from './types.js'
-import { mergeUsage } from '../contextUsage.js'
+
+/**
+ * 两段用量合并；与 contextUsage.ts 的同名逻辑保持一致。
+ * 放在这里是为了让 reply.ts 只保留 type import，测试才能直接跑 TS 源码。
+ */
+const mergeUsage = (
+  prev: MessageUsage | undefined,
+  next: MessageUsage | undefined
+): MessageUsage | undefined => {
+  if (!next) {
+    return prev
+  }
+  if (!prev) {
+    return next
+  }
+  return {
+    input_tokens: next.input_tokens || prev.input_tokens,
+    cache_creation_input_tokens: next.cache_creation_input_tokens || prev.cache_creation_input_tokens,
+    cache_read_input_tokens: next.cache_read_input_tokens || prev.cache_read_input_tokens,
+    output_tokens: next.output_tokens || prev.output_tokens,
+    server_tool_use: next.server_tool_use ?? prev.server_tool_use,
+  }
+}
 
 /**
  * 文件按 Files API 的 file_id（附件的 serverId）引用：图片用 image 块，其余用 document 块。
@@ -306,9 +329,17 @@ export const toRequestMessages = (
   prefix?: AssistantMessage,
   thinking = prefix?.thinking ?? false,
   latestReminder?: string,
-  includeReminder = true
+  includeReminder = true,
+  compactThrough?: string
 ): MessageParam[] => {
   const messages: MessageParam[] = []
+  const rounds = getContextRounds(history)
+  // 只有锚点确实落在可请求轮次里才跳过；切到别的分支或历史损坏时整段保留。
+  const skipThrough =
+    compactThrough && rounds.some(([, reply]) => reply.id === compactThrough)
+      ? compactThrough
+      : undefined
+  let skipping = Boolean(skipThrough)
   let previousReminder: string | undefined
   const appendReminder = (reminder: string | undefined) => {
     // 不支持扩展角色的模型走普通 Messages 请求，历史快照仍留在本地，只是不进请求体。
@@ -321,7 +352,13 @@ export const toRequestMessages = (
       previousReminder = reminder
     }
   }
-  for (const [user, reply] of getContextRounds(history)) {
+  for (const [user, reply] of rounds) {
+    if (skipping) {
+      if (reply.id === skipThrough) {
+        skipping = false
+      }
+      continue
+    }
     // 历史提问没有文字、附件也都没有 serverId 时，提问为空，连同回答一起省略。
     if (!user.content && toFileBlocks(user.files).length === 0) {
       continue

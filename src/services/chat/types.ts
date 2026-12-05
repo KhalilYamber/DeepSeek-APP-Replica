@@ -86,6 +86,8 @@ export type AssistantMessage = MessageBranch & {
   search?: boolean
   /** 本轮请求的系统信息快照；各回答版本独立保存，续写沿用。历史消息中缺省的快照保持为空。 */
   latestReminder?: string
+  /** 本轮实际发送的采样参数快照；续写沿用旧快照，重新生成采用当前设置。 */
+  sampling?: { temperature?: number; top_p?: number }
   /** 是否允许作为续写前缀；仍需满足回复状态与内容限制。 */
   prefix: boolean
   status: ReplyStatus
@@ -108,6 +110,19 @@ export type AssistantMessage = MessageBranch & {
 
 export type Message = UserMessage | AssistantMessage
 
+/** 当前分支的上下文压缩检查点；原始消息不被改写，只在请求序列化时替代旧轮次。 */
+export type Compaction = {
+  id: string
+  /** 被摘要覆盖的最后一个 assistant 消息 id；只对包含它的分支生效 */
+  anchorMessageId: string
+  summary: string
+  createdAt: number
+  /** 被摘要覆盖的轮次数 */
+  rounds: number
+  /** 生成摘要所用的模型 id */
+  model: string
+}
+
 export type Session = {
   id: string
   title: string
@@ -121,6 +136,8 @@ export type Session = {
   groupId?: string | null
   /** 会话级模型与思考档位；缺省字段跟随设置里的默认值 */
   prefs?: SessionPrefs
+  /** 上下文压缩检查点；撤销即删除，原始消息始终保留 */
+  compaction?: Compaction
 }
 
 /** 会话分组；按 createdAt 升序展示 */

@@ -182,6 +182,10 @@ export type CreateMessageRequest = {
   thinking: { type: 'enabled' | 'disabled' }
   /** 思考档位；关闭思考时不传，发送前按模型能力再夹一次 */
   output_config?: { effort: EffortLevel }
+  /** 采样温度 0–2；只在 Pro + 关闭思考时生效 */
+  temperature?: number
+  /** 核采样 (0,1]；只在 Pro + 关闭思考时生效 */
+  top_p?: number
   tools?: (DeepseekWebSearchTool | DeepseekReadUrlTool)[]
   safety_check?: { level: 'high' }
   title?: { enabled: boolean }

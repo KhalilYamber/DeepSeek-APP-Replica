@@ -1414,6 +1414,34 @@
         "预览图 screenshots/icon-preview.png（不进版本控制）"
       ],
       "notes": "真机桌面、圆形裁切与冷启动画面未验，保持 inferred；Android 12+ 启动屏由系统取应用图标，旧版走 splash.png。"
+    },
+    {
+      "id": "sampling-001",
+      "priority": 2,
+      "area": "settings",
+      "title": "采样参数：默认 / 温度 / Top P",
+      "user_visible_behavior": "设置页可选默认、温度或 Top P；只有 Pro + 关闭思考时生效，Flash 与思考开启时标明不生效。请求只带所选的一项，非法值不发送；续写沿用旧回复快照。",
+      "status": "inferred",
+      "verification": [
+        "`test/sampling.test.ts` 12 条（边界 + 6 段固定种子属性，共 1800 组）：区间判定、非法值拒绝、归一化、最多一个字段、生效组合",
+        "`_probe/sampling.mjs` 6/6：flash 默认不带参数；pro 关思考 temperature=0 与 top_p=1；pro 开思考不带；坏存储归一后不带"
+      ],
+      "evidence": ["2026-12-05 本机 Chrome 158 无头 / 390×844；/models 与 /messages 全用 CDP 桩"],
+      "notes": "真实服务端是否采用 temperature/top_p 未用付费请求验证；设备行为标 inferred。"
+    },
+    {
+      "id": "compaction-001",
+      "priority": 1,
+      "area": "chat",
+      "title": "上下文压缩：摘要检查点、应用与撤销",
+      "user_visible_behavior": "点上下文圆环打开详情，可把较早的完整轮次摘要成检查点，保留最近两轮；原始聊天不变，可撤销；检查点只对包含锚点的分支生效。",
+      "status": "inferred",
+      "verification": [
+        "`test/compaction.test.ts` 7 条：只选完整轮次、保留最近两轮、预算分段完整、锚点跳过、锚点缺失整段保留、分支生效、应用/撤销不改消息",
+        "`_probe/context-panel.mjs`：详情与确认步骤通过；摘要生成的按钮点击在无头环境未稳定通过，未标 passing"
+      ],
+      "evidence": ["2026-12-05 本机 Chrome 158 无头 / 390×844；摘要请求用 CDP 桩"],
+      "notes": "真实摘要质量、计费与真机交互未验；`toArchive` 不导出检查点，导入 ZIP 后恢复完整上下文。"
     }
   ]
 }
