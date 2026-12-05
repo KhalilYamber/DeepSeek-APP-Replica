@@ -340,17 +340,25 @@ try {
   if (!(await evaluate(`document.querySelector('[role="dialog"]') !== null`))) {
     await openSettings('个性化')
   }
-  console.log('DEBUG A4 labels', JSON.stringify(await evaluate(`Array.from(document.querySelectorAll('button[aria-label]')).map(function (b) { return b.getAttribute('aria-label') }).filter(Boolean)`)))
+  console.log(
+    'DEBUG A4 labels',
+    JSON.stringify(
+      await evaluate(
+        `Array.from(document.querySelectorAll('button[aria-label]')).map(function (b) { return b.getAttribute('aria-label') }).filter(Boolean)`
+      )
+    )
+  )
   for (const [label, title] of [
     ['思考深度', '思考深度'],
     ['采样参数说明', '采样参数'],
     ['温度', '温度'],
     ['Top P', 'Top P'],
   ]) {
-    const opened = await evaluate(`(function () {
-      var b = document.querySelector('button[aria-label="' + ${JSON.stringify(label)} + '"]');
-      if (!b) return false; b.click(); return true;
-    })()`)
+    const helpSelector = `button[aria-label=${JSON.stringify(label)}]`
+    await evaluate(
+      `document.querySelector(${JSON.stringify(helpSelector)}).scrollIntoView({ block: 'center' })`
+    )
+    const opened = await pointerClick(helpSelector)
     await sleep(250)
     const dialog = await evaluate(`(function () {
       var d = document.querySelectorAll('[role="dialog"]');
@@ -359,7 +367,29 @@ try {
       var body = last.textContent || '';
       return { title: (last.querySelector('[id]') || {}).textContent || '', bodyLength: body.length, closable: !!last.querySelector('button[aria-label="关闭"]') };
     })()`)
-    check(`A4 ${title} 帮助打开`, opened && Boolean(dialog) && dialog.bodyLength > 100, JSON.stringify(dialog))
+    check(
+      `A4 ${title} 帮助打开`,
+      opened && Boolean(dialog) && dialog.bodyLength > 100,
+      JSON.stringify(dialog)
+    )
+    if (label === '思考深度') {
+      const focusInsideHelp = () =>
+        evaluate(`(function () {
+        var dialogs = document.querySelectorAll('[role="dialog"]');
+        return dialogs.length === 2 && dialogs[1].contains(document.activeElement);
+      })()`)
+      check('A4 帮助打开后焦点进入弹窗', await focusInsideHelp())
+      for (const backwards of [false, true]) {
+        let stayedInside = true
+        for (let step = 0; step < 4; step += 1) {
+          const key = { key: 'Tab', windowsVirtualKeyCode: 9, modifiers: backwards ? 8 : 0 }
+          await send('Input.dispatchKeyEvent', { type: 'keyDown', ...key })
+          await send('Input.dispatchKeyEvent', { type: 'keyUp', ...key })
+          stayedInside = (await focusInsideHelp()) && stayedInside
+        }
+        check(`A4 ${backwards ? 'Shift+Tab' : 'Tab'} 循环不会操作底层设置`, stayedInside)
+      }
+    }
     if (dialog) {
       await evaluate(`(function () {
         var d = document.querySelectorAll('[role="dialog"]');
@@ -369,8 +399,16 @@ try {
       })()`)
       await sleep(200)
     }
-    const settingsOpen = await evaluate(`Array.from(document.querySelectorAll('[role="dialog"]')).some(function (d) { return (d.textContent || '').indexOf('个性化') >= 0 || (d.textContent || '').indexOf('通用设置') >= 0 })`)
+    const settingsOpen = await evaluate(
+      `Array.from(document.querySelectorAll('[role="dialog"]')).some(function (d) { return (d.textContent || '').indexOf('个性化') >= 0 || (d.textContent || '').indexOf('通用设置') >= 0 })`
+    )
     check(`A4 ${title} 关闭后仍在设置`, settingsOpen)
+    if (label === '思考深度') {
+      check(
+        'A4 关闭帮助后焦点回到入口',
+        await evaluate(`document.activeElement.getAttribute('aria-label') === '思考深度'`)
+      )
+    }
   }
   await shot('settings-a4-help.png')
 

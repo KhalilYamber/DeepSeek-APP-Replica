@@ -1193,3 +1193,13 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - APK：`release/DS-Echo-0.4.41-20261205-debug.apk`，**10,866,801 字节**，SHA-256 `A42437D1A98A72A52806D6715ECF7B8FEEB2B8853DFC3DA0107DDCD180001710`；`verify-apk` 退出 0：包名、versionCode 441、证书一致，180 个 dist 文件逐字节匹配。
 - 未验证：真实付费接口的采样生效与摘要质量、真机交互。
 
+### Session 056
+
+- 日期：2026-12-05；复审 `9a38fa3` 的 0.4.41 成品。原始 APK 签名、versionCode 441 与内嵌 180 个 dist 文件核验通过。
+- 发现并复现一个问题：帮助打开后焦点仍在底层问号；Tab 到默认思考深度，再按空格会把底层菜单打开。独立探针三项失败均源于这一处焦点穿透。
+- 修复只涉及 `HelpDialog.tsx`：打开时聚焦上层关闭按钮，Tab / Shift+Tab 循环并拦截外部焦点，正文可聚焦滚动，关闭后无滚动跳变地恢复入口。未改采样、连接请求、聊天或原生代码。
+- 验证：本机 Chrome 158.0.8127.108 无头，`_probe/settings-usability.mjs` **40/40**（新增四条焦点回归）；独立定向探针 **10/10**。本地 HTTP 已返回 200 响应头与部分正文但不结束时，**10,065ms** 后显示超时；错误结构、断网、离页取消正常。
+- 静态与构建：TypeScript / oxlint / Node 单元 **376/376** / 生产构建 / 许可产物 / scan-compat（error 0）通过。pnpm 的 Corepack 启动器在此环境无法联网取得版本，改用项目现有工具直接运行相同检查，未安装或变更依赖。
+- 修复验收包（未发布、仍为 0.4.41 / 441）：`release/review/DS-Echo-0.4.41-20261205-debug.apk`，**11,113,121 字节**，SHA-256 `6189E6B5EFA7A4037183BB2DAE4E0AB60D0AFDBD9DD2FF391ACE42E111DE7121`。离线 assembleDebug 与 verify-apk 通过；包名、旧证书、180 个 dist 文件一致，网页 assets 以外的包内文件逐字节与原包一致。
+- 原包 `release/DS-Echo-0.4.41-20261205-debug.apk` 保留，SHA-256 仍为 `A42437D1A98A72A52806D6715ECF7B8FEEB2B8853DFC3DA0107DDCD180001710`。
+- 未验证：Android 返回键与目标设备交互（adb 无已连接设备）；真实 Key 连接。功能状态保持 inferred。

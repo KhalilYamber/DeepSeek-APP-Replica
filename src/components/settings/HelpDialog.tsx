@@ -64,10 +64,53 @@ export const HelpDialog = () => {
   const t = useTranslate()
   const locale = useSettings((state) => state.locale)
   const topic = useSettingsHelp((state) => state.topic)
+  const body = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (topic === null && lastTrigger?.isConnected) {
-      lastTrigger.focus()
+    if (topic === null) {
+      if (lastTrigger?.isConnected) {
+        lastTrigger.focus({ preventScroll: true })
+      }
+      return
+    }
+
+    const dialog = body.current?.closest<HTMLElement>('[role="dialog"]')
+    if (!dialog) {
+      return
+    }
+    const focusable = () =>
+      Array.from(
+        dialog.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex="0"]')
+      ).filter((element) => element.getClientRects().length > 0)
+    const focusFirst = () => focusable()[0]?.focus({ preventScroll: true })
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') {
+        return
+      }
+      const targets = focusable()
+      const first = targets[0]
+      const last = targets.at(-1)
+      if (
+        !dialog.contains(document.activeElement) ||
+        (event.shiftKey ? document.activeElement === first : document.activeElement === last)
+      ) {
+        event.preventDefault()
+        const next = event.shiftKey ? last : first
+        next?.focus({ preventScroll: true })
+      }
+    }
+    const onFocusIn = (event: FocusEvent) => {
+      if (!dialog.contains(event.target as Node)) {
+        focusFirst()
+      }
+    }
+
+    focusFirst()
+    document.addEventListener('keydown', onKeyDown, true)
+    document.addEventListener('focusin', onFocusIn)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
+      document.removeEventListener('focusin', onFocusIn)
     }
   }, [topic])
 
@@ -101,7 +144,7 @@ export const HelpDialog = () => {
         </Button>
       }
     >
-      <div className={styles.helpBody}>
+      <div ref={body} tabIndex={0} className={styles.helpBody}>
         {blocks.map((block, index) => (
           <section key={index} className={styles.helpSection}>
             {block.heading ? <h3 className={styles.helpHeading}>{block.heading}</h3> : null}
