@@ -11,13 +11,14 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 仓库根：`D:\GitHub_place\projects\DeepSeek 复刻APP\chat-demo`（git 仓库，remote 指向 GitHub `KhalilYamber/DeepSeek-APP-Replica`）
 - 标准启动路径：`./init.ps1`（依赖同步 + 六道门：type / lint / test / build / 产物齐全 / 内核兼容）
 - 标准验证路径：`pnpm test`；完整跑 `./init.ps1`
-- 当前功能账：**68 条**（2026-12-02：model-001 模型清单/四档推理/三层设置；keyboard-002 Android 16 键盘误关；均标 inferred）
+- 当前功能账：**69 条**（2026-12-05：feedback-034 覆盖 0.4.34 的八项反馈；0.4.35 补 pro 的 latest_reminder 角色修复）
 - 已发布：**v0.4.33（2026-12-02，Latest）**，并把 0.4.29–0.4.32 的验收包一并归档到 Releases（§ Session 049）。内容：应用内看图 + APK 相册选图（§ 042/043）、模型选择与四档思考（§ 044）、Android 键盘两轮修复与卡片/设置调整（§ 046/047）、模型胶囊高亮（§ 048）
 - 当前 blocker：无
 - 应用显示名：**DS Echo**（0.4.3 起；仓库名与 `appId` 不变，见 ARCHITECTURE 决策 23）
 - 最近发布：**v0.4.33**（2026-12-02，Latest）——模型胶囊按思考深度高亮，键盘与卡片问题收尾。Release 含 `DS-Echo-0.4.33-20261202-debug.apk`（10,460,581 字节 / `versionCode 433`）；同批归档 0.4.29–0.4.32 验收包。**这一版没动数据库**，仍是库 13
 - 上一个发布：**v0.4.28**（2026-12-01）——输入法修复与视口子系统。含 `DS-Echo-0.4.28-20261201-debug.apk`；数据库仍是库 13
 - 只在本地构建、从未发过 Release 的版本：0.4.2、0.4.3、0.4.5、0.4.6、0.4.7、0.4.11（`release/` 里有包，无 tag、无 Release）。完整发布历史见 GitHub Releases
+- 本地验收包（未发布）：**0.4.34**（Session 050）、**0.4.35**（Session 051，pro 的 latest_reminder 角色修复），均无 tag、无 Release；0.4.35 APK 为 `release/DS-Echo-0.4.35-20261205-debug.apk`（10,465,561 字节，SHA-256 `56468DD07C2487D0F6B09C74E36DDD2B96299932A1CAD897AC1A32C7E21F3EEF`）
 - 已发布：**v0.4.1**（2026-11-18）。Release 含 `DeepSeek-APP-Replica-0.4.1-debug.apk`（6,379,811 字节，SHA256 `A6E8CA48…15AB3CF4`），CI run 44334050643 全绿。修掉 0.4.0 兜底页在正常设备上误报（量 `#root` 高度判断渲染，而 `.frame` 是 absolute 定位、`#root` 高度恒 0）；带上滑动性能与深色主题修复；网页版历史搜索与头像一并发布。**注意：这一版在「不认 dvh」的内核上仍会整屏空白，已在 0.4.2 修掉**
 - 已发布：**v0.4.0**（2026-11-17）。Release 含 `DeepSeek-APP-Replica-0.4.0-debug.apk`（6,376,387 字节，SHA256 `CAD2EC32…80424AF`），CI run 44068960454 全绿。版本号 0.3.0 → 0.4.0（versionCode 400）。**注意：这一版的兜底页有误报缺陷，已在 0.4.1 修掉**
 - 已发布：**v0.3.0**（2026-11-17）。Release 含 `DeepSeek-APP-Replica-0.3.0-debug.apk`（6,344,320 字节），CI run 44029554535 全绿——含「内核兼容」步的首个真实运行（日志：`error 0 / hint 0 / info 9 / 豁免 0`）
