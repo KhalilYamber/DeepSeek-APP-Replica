@@ -1,5 +1,5 @@
 import type { MessageUsage } from './api/types.js'
-import type { AssistantMessage, Message } from './chat/types.js'
+import type { AssistantMessage, Compaction, Message } from './chat/types.js'
 
 /**
  * 两段用量合并：`input_tokens` 在 message_start 里给，`output_tokens` 在 message_delta 里给。
@@ -70,3 +70,12 @@ export const budgetModelId = (
   reply: Pick<AssistantMessage, 'status' | 'prefix' | 'model'> | undefined
 ): string =>
   reply?.status === 'stopped' && reply.prefix && reply.model ? reply.model : selected
+
+/**
+ * 压缩后还没有新的回答用量时，圆环上的百分比属于压缩前的历史。
+ * 用最后一条带用量的回复与检查点的创建时间比较，判定读数是否已过期。
+ */
+export const usageStaleAfterCompaction = (
+  reply: Pick<AssistantMessage, 'createdAt'> | undefined,
+  compaction: Pick<Compaction, 'createdAt'> | undefined
+): boolean => Boolean(reply && compaction && reply.createdAt < compaction.createdAt)

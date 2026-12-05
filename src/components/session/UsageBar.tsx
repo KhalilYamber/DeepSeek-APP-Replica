@@ -17,6 +17,7 @@ import {
   latestUsageReply,
   percentOf,
   usedTokens,
+  usageStaleAfterCompaction,
 } from '../../services/contextUsage.js'
 import { showToast } from '../base/toastState.js'
 import { onBalanceRefresh } from '../../services/balanceRefresh.js'
@@ -120,6 +121,10 @@ export const UsageBar = memo(function UsageBar({ session }: { session?: Session 
   const usage = usageReply?.usage
   const used = contextError?.history ?? (usage ? usedTokens(usage) : 0)
   const percent = contextError ? 100 : usage ? percentOf(used, limit, reserved) : null
+  // 压缩后还没有新的回答：旧百分比属于压缩前的历史，不能当压缩效果展示
+  const stale = session?.compaction
+    ? usageStaleAfterCompaction(usageReply, session.compaction)
+    : false
   const info = pickBalance(balance)
   const low = balance !== null && !balance.is_available
 
@@ -127,14 +132,23 @@ export const UsageBar = memo(function UsageBar({ session }: { session?: Session 
   // 没有用量时不谈百分比；有用量但上限还在路上，显示 …；拿不到才 --
   const percentText = contextError
     ? '100%'
-    : !usage
-      ? '--'
-      : limitLoading
-        ? '…'
-        : percent === null
-          ? t('usageBudgetUnknown')
-          : `${percent}%`
-  const tone = percent !== null && percent >= 90 ? styles.danger : percent !== null && percent >= 80 ? styles.warn : undefined
+    : stale
+      ? t('usagePendingCompaction')
+      : !usage
+        ? '--'
+        : limitLoading
+          ? '…'
+          : percent === null
+            ? t('usageBudgetUnknown')
+            : `${percent}%`
+  const tone =
+    stale
+      ? undefined
+      : percent !== null && percent >= 90
+        ? styles.danger
+        : percent !== null && percent >= 80
+          ? styles.warn
+          : undefined
 
   const onBalanceClick = () => {
     if (!apiKey) {

@@ -79,6 +79,7 @@ export const en = {
   mermaidSwitchLabel: 'Toggle between Mermaid diagram and code',
   usageBalanceLow: 'Balance too low to call the API',
   usageContextTip: 'Next request budget {percent}% · history {used} / input budget {budget} (limit {limit} − reserved output {reserved})',
+  usagePendingCompaction: 'Updates next turn',
   usageBudgetUnknown: 'Budget unknown',
   usageContextEmpty: 'No usage yet — send a message to see it',
   usageSetKeyFirst: 'Set your API key in Settings first',

@@ -16,6 +16,7 @@ import {
   latestUsageReply,
   percentOf,
   usedTokens,
+  usageStaleAfterCompaction,
 } from '../../services/contextUsage.js'
 import { useModels } from '../../services/models/store.js'
 import { useSettings } from '../../services/settings.js'
@@ -71,6 +72,9 @@ export const ContextPanel = () => {
   const reserved = model?.maxOutputTokens ?? null
   const used = usage ? usedTokens(usage) : 0
   const percent = usage && limit && reserved ? percentOf(used, limit, reserved) : null
+  const stale = session.compaction
+    ? usageStaleAfterCompaction(usageReply, session.compaction)
+    : false
 
   const errorText =
     error === 'noKey'
@@ -93,7 +97,13 @@ export const ContextPanel = () => {
         <div className={styles.rows}>
           <Row
             label={t('contextPanelPercent')}
-            value={percent === null ? '--' : `${percent}%`}
+            value={
+              stale
+                ? t('usagePendingCompaction')
+                : percent === null
+                  ? '--'
+                  : `${percent}%`
+            }
           />
           <Row label={t('contextPanelUsed')} value={formatTokens(used)} />
           <Row label={t('contextPanelLimit')} value={limit ? formatTokens(limit) : '--'} />
@@ -177,6 +187,7 @@ export const ContextPanel = () => {
         {session.compaction && !usage ? (
           <p className={styles.note}>{t('contextPanelPendingUsage')}</p>
         ) : null}
+        {stale ? <p className={styles.note}>{t('contextPanelPendingUsage')}</p> : null}
         {errorText ? <p className={styles.error}>{errorText}</p> : null}
       </div>
     </Modal>

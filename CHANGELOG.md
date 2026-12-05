@@ -2,6 +2,15 @@
 
 本项目的显著变更记在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.4.39] — 2026-12-05
+
+### 修复 — 压缩后圆环仍显示旧百分比
+
+- 压缩检查点写入后、下一轮回复尚未产生新 usage 时，圆环与详情仍显示压缩前的百分比，看起来像「压缩没生效」。
+- 改法：`contextUsage.ts` 新增 `usageStaleAfterCompaction`，用最后一条带用量的回复与检查点创建时间比较；`UsageBar` 与 `ContextPanel` 在过期时显示「待下一轮更新」，不再展示旧百分比。
+- 图标：`gen-icons.py` 增加 alpha 合成自检，若 `paste(..., self)` 回归则生成直接失败。
+- 证据：`test/context-usage.test.ts` 新增 2 条（边界 + 300 组属性）；全量 **363 条**。
+
 ## [0.4.38] — 2026-12-05
 
 ### 新增 — 采样参数与上下文压缩

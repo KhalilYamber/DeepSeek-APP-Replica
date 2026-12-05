@@ -1168,7 +1168,8 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 采样：`sampling.ts` 纯函数；设置页三选一（默认 / 温度 / Top P）；请求体只发所选一项；回复保存快照，续写沿用。探针 **6/6**。
 - 压缩：`compaction.ts` 纯函数 + `toRequestMessages` 锚点跳过 + store 摘要/应用/撤销 + 圆环详情面板；按字符预算分段摘要，原始消息不动，检查点按分支锚点生效。
 - 图标：`alpha_composite` 修前景 alpha 被平方，缩放 0.92→0.86。
-- 验证：type / lint / test **361** / build / scan / init 全绿；采样探针 6/6；压缩 UI 探针详情与确认通过，摘要生成的按钮点击在无头环境未稳定通过，标 inferred。
-- APK：`release/DS-Echo-0.4.38-20261205-debug.apk`，**10,859,065 字节**，SHA-256 `33494532C583EABDDF7A051EA3504A73E1E5332DFFA3AE9A9F584E83E2B05D6A`；`verify-apk` 退出 0：包名、versionCode 438、证书与旧包一致，180 个 dist 文件逐字节匹配。
+- 验证：type / lint / test **363** / build / scan / init 全绿；采样探针 6/6；压缩 UI 探针详情与确认通过，摘要生成的按钮点击在无头环境未稳定通过，标 inferred。
+- APK：`release/DS-Echo-0.4.39-20261205-debug.apk`，**10,859,233 字节**，SHA-256 `8DDB4605E5CE405E7F2CB3735085494EE0D1A288B8BA7DC5DFC8477C112A4FC4`；`verify-apk` 退出 0：包名、versionCode 439、证书与旧包一致，180 个 dist 文件逐字节匹配。
+- 0.4.39 复审修复：压缩后下一轮尚未产生新 usage 时，圆环与详情显示「待下一轮更新」，不再用压缩前百分比冒充效果；`gen-icons.py` 增加 alpha 合成自检。
 - 未验证：真实付费接口的采样生效与摘要质量、真机交互。
 

@@ -122,12 +122,28 @@ def main() -> None:
     master = FOREGROUND_MASTER
     subject_master = fit(subject, round(master * 0.86))
     foreground_master = Image.new("RGBA", (master, master), (0, 0, 0, 0))
+    offset = (
+        (master - subject_master.size[0]) // 2,
+        (master - subject_master.size[1]) // 2,
+    )
     # alpha_composite, not paste(..., subject_master): pasting an RGBA image with
     # itself as mask premultiplies RGB and squares alpha, washing out the ripples.
-    foreground_master.alpha_composite(
-        subject_master,
-        ((master - subject_master.size[0]) // 2, (master - subject_master.size[1]) // 2),
-    )
+    foreground_master.alpha_composite(subject_master, offset)
+
+    # Self-check: compositing onto a transparent canvas must keep source alpha.
+    # A regressed paste(..., self) squares it, and this assertion stops the build.
+    source_alpha = subject_master.getchannel("A")
+    merged_alpha = foreground_master.getchannel("A")
+    max_diff = 0
+    for y in range(0, subject_master.height, 8):
+        for x in range(0, subject_master.width, 8):
+            alpha = source_alpha.getpixel((x, y))
+            if alpha > 128:
+                max_diff = max(
+                    max_diff,
+                    abs(alpha - merged_alpha.getpixel((x + offset[0], y + offset[1]))),
+                )
+    assert max_diff <= 2, f"前景 alpha 合成异常：{max_diff}"
 
     round_tile = tile.copy()
     round_tile.putalpha(circle_mask(side))

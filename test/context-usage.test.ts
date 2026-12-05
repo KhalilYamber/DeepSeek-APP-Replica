@@ -10,6 +10,7 @@ import {
   mergeUsage,
   percentOf,
   usedTokens,
+  usageStaleAfterCompaction,
 } from '../src/services/contextUsage.ts'
 
 const usage = (patch: Partial<MessageUsage> = {}): MessageUsage => ({
@@ -84,4 +85,28 @@ test('没有会话或没有用量时返回 undefined', () => {
 test('续写使用旧回复的模型，普通请求使用当前选择', () => {
   assert.equal(budgetModelId('deepseek-flash', { status: 'stopped', prefix: true, model: 'deepseek-v4-pro' }), 'deepseek-v4-pro')
   assert.equal(budgetModelId('deepseek-flash', { status: 'done', prefix: true, model: 'deepseek-v4-pro' }), 'deepseek-flash')
+})
+
+test('压缩后的旧用量标记为待更新，只有新回复才算数', () => {
+  assert.equal(usageStaleAfterCompaction({ createdAt: 10 }, { createdAt: 20 }), true)
+  assert.equal(usageStaleAfterCompaction({ createdAt: 20 }, { createdAt: 20 }), false)
+  assert.equal(usageStaleAfterCompaction({ createdAt: 21 }, { createdAt: 20 }), false)
+  assert.equal(usageStaleAfterCompaction(undefined, { createdAt: 20 }), false)
+  assert.equal(usageStaleAfterCompaction({ createdAt: 20 }, undefined), false)
+})
+
+test('属性：压缩后读数过期当且仅当回复早于检查点', () => {
+  let seed = 20261205
+  const next = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed
+  }
+  for (let index = 0; index < 300; index += 1) {
+    const reply = { createdAt: next() % 100000 }
+    const compaction = { createdAt: next() % 100000 }
+    assert.equal(
+      usageStaleAfterCompaction(reply, compaction),
+      reply.createdAt < compaction.createdAt
+    )
+  }
 })

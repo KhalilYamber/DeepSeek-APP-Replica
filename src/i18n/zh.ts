@@ -74,6 +74,7 @@ export const zh = {
   mermaidSwitchLabel: 'Mermaid 图表与代码切换',
   usageBalanceLow: '余额不足，暂时无法调用 API',
   usageContextTip: '下一请求预算占 {percent}% · 历史已用 {used} / 可接受输入 {budget}（上限 {limit} − 预留输出 {reserved}）',
+  usagePendingCompaction: '待下一轮更新',
   usageBudgetUnknown: '预算未知',
   usageContextEmpty: '还没有用量数据，发一条消息后显示',
   usageSetKeyFirst: '先在设置里填 API Key',
