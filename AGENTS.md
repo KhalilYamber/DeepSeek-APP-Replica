@@ -14,10 +14,13 @@ src/                 应用源码（上游官方前端 + 本项目改造）
   components/        界面组件（base 基础控件 / chatInput / messages / settings /
                      sider / search / markdown / files / session）
   services/          业务逻辑
-    api/             接口调用、SSE 流式解析（sse.ts）、事件校验（parseEvent.ts）
-    chat/            本地库、分支、草稿、历史导入导出（history/）
+    api/             接口调用、SSE 流式解析（sse.ts）、事件校验（parseEvent.ts）、
+                     独立连接测试（connectionTest.ts）
+    chat/            本地库、分支、草稿、历史导入导出（history/）、
+                     上下文压缩计划与摘要（compaction.ts）
     markdown/        解析与高亮装配
     models/          模型清单与推理档位（/models 解析、清单缓存、档位回落）
+    sampling.ts      采样参数归一、旧键迁移、逐项合并与请求字段
     speech/ native/  语音与原生桥
   i18n/              中英词表：zh.ts 为基准，en.ts 用 satisfies 钉住 key 集合
   utils/             无依赖小工具（日期格式化、id）
@@ -30,7 +33,8 @@ tools/scan-compat.mjs   兼容扫描：产物里有没有「用了新特性但�
 tools/measure-layout.mjs 固定 10 档尺寸量布局并断言，给适配留机器口
 tools/verify-boot-guard.mjs 真开 Chrome 验启动兜底（白屏时那页说明能不能出来）
 test/                单元测试，node:test 直跑 TS 源码
-_probe/              无头 Chrome 探针（真开页面点按钮，验 UI 行为；每个都以 0 退出码收尾）
+_probe/              无头 Chrome 探针（真开页面点按钮，验 UI 行为；每个都以 0 退出码收尾；
+                     设置看 settings-usability.mjs，采样看 sampling.mjs，模型弹层看 model-picker.mjs）
 .github/workflows/ci.yml  CI：push / PR 时跑 type / lint / test / build / 产物 / 兼容
 docs/                使用说明、上游说明、已知设备坑（known-devices.md）
 dist/                构建产物        （gitignore，不进版本控制）

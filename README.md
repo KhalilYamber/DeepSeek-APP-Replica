@@ -65,6 +65,10 @@
 - **侧栏更紧凑（0.4.19 起）**：会话行 44→40、小节留白 20→10、分组间距 12→6，手机上一屏能多看两条；分组标题的点击区域与主操作按钮未动
 - **设置页分组（0.4.18 起）**：拆成「通用设置 / 个性化 / 数据管理」三栏，字体、思考、朗读、头像、背景都收进「个性化」
 - **输出格式约定（0.4.15 起）**：请求里带一段系统提示，让模型优先用 KaTeX 公式与 Markdown 强调，不要用 HTML 标签模拟颜色或字号——客户端不渲染 HTML，会原样显示成源码
+- **采样参数（0.4.38 起，0.4.40 改为两项独立）**：温度与 Top P 各自可选「服务端默认 / 自定义」，两项可以同时设置。只有 Pro 普通对话、关闭思考且非扩展模式时才会发送；Flash 与开启思考时界面会标明不生效。默认值在设置 →「个性化」，每个会话还能在模型弹层里逐项跟随或覆盖；发送时固定快照，续写沿用旧快照
+- **上下文压缩（0.4.38 起）**：点标题栏的上下文圆环打开详情，可把较早的完整轮次摘要成一个检查点，保留最近两轮；原始聊天不删，可随时撤销。检查点只对包含锚点的分支生效，超长历史按字符预算分段摘要
+- **连接测试（0.4.41 起）**：设置 →「供应商」里可单独测试 API Key，每次点击都真实请求 `/models`。10 秒覆盖到响应正文读取，区分鉴权失败、拒绝访问、限流、服务异常、网络异常、响应异常与超时；不保存 Key、不更新模型缓存、不产生聊天
+- **参数帮助（0.4.41 起）**：默认思考深度、采样参数、温度、Top P 旁各有一个问号，打开应用内科普弹窗。帮助叠在设置之上，Esc 与 Android 返回键先关帮助，键盘焦点不会穿透到底层设置
 
 ## 两种用法
 
@@ -159,6 +163,10 @@ cd android
 | `src/components/session/UsageBar.tsx` | 标题栏下的余额与上下文状态栏（0.4.13） |
 | `src/services/contextUsage.ts` / `balance.ts` | 用量合并、余额请求；上下文上限改由模型清单解析（0.4.29） |
 | `src/services/models/parse.ts` / `store.ts` | 模型清单解析、四档思考档位回落与清单缓存（0.4.29） |
+| `src/services/sampling.ts` | 采样参数归一、旧键迁移、逐项合并与请求字段（0.4.40） |
+| `src/services/chat/compaction.ts` | 上下文压缩计划、分段摘要与检查点（0.4.38） |
+| `src/services/api/connectionTest.ts` | 独立连接测试请求与错误分类（0.4.41） |
+| `src/components/settings/HelpDialog.tsx` / `helpContent.ts` / `settingsHelpState.ts` | 四个帮助入口、科普正文与上层弹窗状态（0.4.41） |
 
 ### 修改
 
@@ -182,7 +190,10 @@ cd android
 | `src/services/chat/reply.ts` | usage 两段合并，后到的 0 不覆盖先到的输入（0.4.13） |
 | `src/components/settings/SettingsDialog.tsx` | 导出按钮在导出期间显示「导出中...」（0.4.14） |
 | `src/services/balance.ts` | 余额请求加 8 秒超时，加载态不再永挂（0.4.14） |
-| `src/services/chat/store.ts` | 系统提示补输出格式约定：禁 HTML、公式用 KaTeX、颜色用 `\textcolor`（0.4.15） |
+| `src/services/chat/store.ts` | 系统提示补输出格式约定：禁 HTML、公式用 KaTeX、颜色用 `\textcolor`（0.4.15）；采样快照、压缩摘要与请求历史替换（0.4.38/0.4.40） |
+| `src/components/chatInput/ModelPicker.tsx` | 会话级采样改成应用内三选一按钮组，不再弹系统面板（0.4.41） |
+| `src/components/settings/SettingsDialog.tsx` | 采样分组、标题行局部恢复、四个帮助入口（0.4.41） |
+| `src/app/useNativeShell.ts` | 返回键先关帮助弹窗，再关设置（0.4.41） |
 
 ### 工具
 
