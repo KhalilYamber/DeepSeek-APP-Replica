@@ -1157,7 +1157,7 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 日期：2026-12-05；版本 0.4.36 / versionCode 436。更换应用图标与启动屏。
 - 资源：`tools/gen-icons.py` 从 1254×1254 源图（黑边左 64 / 上 58 / 右 63 / 下 62，主色 #2F85FC）去黑边、圆角外填主色；生成 legacy 方形与圆形图标 48/72/96/144/192、自适应前景 108/162/216/324/432（白鲸主体在 66/108 安全区内）、11 张 splash（蓝底 + 白鲸居中）。`values/ic_launcher_background.xml` 改为 #2F85FC。
 - 预览：`screenshots/icon-preview.png`（桌面方形、圆形、启动屏三格）。
-- 验证：资源尺寸核对；`pnpm type` / `pnpm lint` / `pnpm test` 333 / `pnpm build` / `scan-compat`；`cap sync`、`gradlew assembleDebug`、`verify-apk`。
+- 验证：资源尺寸核对；`pnpm type` / `pnpm lint` / `pnpm test` **342**（新增 4 条 reminder 属性、4 条图标资源不变量、1 条接线守卫）/ `pnpm build` / `scan-compat`；`cap sync`、`gradlew assembleDebug`、`verify-apk`。
 - APK：`release/DS-Echo-0.4.36-20261205-debug.apk`，**10,890,101 字节**，SHA-256 `85E8466BCCB6DCE348F31EA1098D719EF155B92D76921565C98713EB7D4A66D5`；`verify-apk` 退出 0：包名、versionCode 436、证书 `b260ff66…4d4b7` 与旧包一致，APK 内 180 个 dist 文件逐字节匹配。
 - 未验证：真机桌面图标、圆形裁切与冷启动画面；Android 12+ 启动屏由系统取应用图标，旧版走 `splash.png`。`brand-001` 保持 `inferred`。
 

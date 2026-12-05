@@ -26,9 +26,22 @@ import { createCompositionTracker, isImeSettling } from '../src/utils/imeEnter.t
 
 test('属性：请求扩展字段由模型能力函数统一生成，标题注册也经过能力判定', () => {
   const store = readFileSync('src/services/chat/store.ts', 'utf8')
-  assert.match(store, /\.\.\.extendedRequestFields\(model, initial\.search \?\? false, titleRequests\.has\(controller\)\)/)
+  assert.match(
+    store,
+    /\.\.\.extendedRequestFields\(model, initial\.search \?\? false, titleRequests\.has\(controller\)\)/
+  )
   assert.match(store, /!getSession\(sessionId\)\?\.title && supportsExtendedMode\(model\)/)
   assert.doesNotMatch(store, /tools:\s*serverTools\(initial\.search/)
+})
+
+test('属性：latest_reminder 角色由模型能力判定统一省略', () => {
+  const store = readFileSync('src/services/chat/store.ts', 'utf8')
+  const reply = readFileSync('src/services/chat/reply.ts', 'utf8')
+  const parse = readFileSync('src/services/models/parse.ts', 'utf8')
+  assert.match(store, /supportsReminderRole\(model\)/)
+  assert.match(reply, /if \(!includeReminder\)/)
+  assert.match(parse, /EXTENDED_MODE_MODELS = new Set\(\['deepseek-flash'\]\)/)
+  assert.match(parse, /export const supportsReminderRole/)
 })
 
 /** 固定种子的伪随机：同一条属性每次都撞同一批输入，失败可复现 */
@@ -56,7 +69,10 @@ test('属性：视口判定永远给出有限数、且模式只在四选一里',
       screenHeight: maybeNa(int(0, 3000)),
     }
     const decision = resolveViewport(reading, pick(['trusted', 'untrusted', 'unknown'] as const))
-    assert.ok(['keep', 'idle', 'shrink', 'lift'].includes(decision.mode), `模式越界: ${decision.mode}`)
+    assert.ok(
+      ['keep', 'idle', 'shrink', 'lift'].includes(decision.mode),
+      `模式越界: ${decision.mode}`
+    )
     for (const value of [decision.height, decision.top, decision.lift]) {
       if (value !== undefined) {
         assert.ok(Number.isFinite(value), `出现非有限数: ${value}`)
@@ -218,14 +234,30 @@ test('回归：Android 收敛那一帧不得被当成收键盘，iPad 那条失�
   // 2026-12-02 Android 16 真机日志：键盘弹起后 inner 787 → 504，视觉视口 222 → 505（= inner + 1）
   // 收敛帧 inner 不变（layoutResized = false），0.4.30 就是在这里误判并 blur 的
   const settle = { keyboardUp: false, wasKeyboardUp: true, activeEditableInside: true }
-  assert.equal(resizesLayoutForKeyboard({ keyboardUp: true, wasKeyboardUp: false, previousInnerHeight: 787, innerHeight: 504 }), true)
+  assert.equal(
+    resizesLayoutForKeyboard({
+      keyboardUp: true,
+      wasKeyboardUp: false,
+      previousInnerHeight: 787,
+      innerHeight: 504,
+    }),
+    true
+  )
   assert.equal(
     shouldDropFocus({ ...settle, layoutResized: false, hostResizesLayout: true }),
     false,
     '宿主会把键盘算进布局视口时，收敛帧不是键盘收起，绝不能抢焦点'
   )
   // 同一组读数若宿主不压布局视口（iPad），这条失焦必须保留（0.4.27 的验收口径）
-  assert.equal(resizesLayoutForKeyboard({ keyboardUp: true, wasKeyboardUp: false, previousInnerHeight: 740, innerHeight: 740 }), false)
+  assert.equal(
+    resizesLayoutForKeyboard({
+      keyboardUp: true,
+      wasKeyboardUp: false,
+      previousInnerHeight: 740,
+      innerHeight: 740,
+    }),
+    false
+  )
   assert.equal(shouldDropFocus({ ...settle, layoutResized: false, hostResizesLayout: false }), true)
 })
 
@@ -339,7 +371,10 @@ test('属性：输入框与绘图层的样式约束还在（0.4.21 / 0.4.25 那�
   // 镜像层不能自己滚：否则高度会按「差一个滚动条」的宽度算偏
   assert.match(inputCss, /\.mirror\s*\{[^}]*overflow:\s*hidden/s)
   // 触屏不再自动聚焦：脚本聚焦在 iOS 上弹不出键盘，只会把输入框摆进「已聚焦」状态
-  assert.match(read('../src/components/chatInput/ChatInput.tsx'), /autoFocus=\{!isMobile && !touchFirst\}/)
+  assert.match(
+    read('../src/components/chatInput/ChatInput.tsx'),
+    /autoFocus=\{!isMobile && !touchFirst\}/
+  )
 })
 
 test('属性：模型卡片不得走 maxHeight 定位分支（它只右对齐，芯片靠左时卡片会飞出屏幕）', () => {
@@ -362,7 +397,10 @@ test('属性：模型卡片不得走 maxHeight 定位分支（它只右对齐，
 })
 
 test('属性：设置里不再有独立的「模型」页，那一组设置必须挂在「个性化」分支里', () => {
-  assert.equal(read('../src/components/settings/settingsDialogState.ts').includes("'models'"), false)
+  assert.equal(
+    read('../src/components/settings/settingsDialogState.ts').includes("'models'"),
+    false
+  )
   const dialog = read('../src/components/settings/SettingsDialog.tsx')
   assert.equal(/value:\s*'models'/.test(dialog), false, '导航里不该再有独立的模型页')
   const from = dialog.indexOf("section === 'personalize'")
@@ -395,12 +433,7 @@ test('属性：模型胶囊按生效档位挂选中态，且颜色复用搜索�
   assert.match(picker, /clsx\(styles\.chip, active && styles\.selected\)/, '选中态挂在胶囊上')
   assert.match(picker, /data-effort=\{effective\.effort\}/, '探针要能读到生效档位')
   const css = read('../src/components/chatInput/ModelPicker.module.css')
-  for (const token of [
-    'button-ghost-active-fill',
-    'brand-text',
-    'button-ghost-active-border',
-  ]) {
+  for (const token of ['button-ghost-active-fill', 'brand-text', 'button-ghost-active-border']) {
     assert.ok(css.includes(token), `缺 ${token}：胶囊会与联网搜索选中态不一致`)
   }
 })
-
