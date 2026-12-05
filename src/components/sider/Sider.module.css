@@ -152,6 +152,26 @@
   }
 }
 
+.searchGroup {
+  margin: 6px 0 10px;
+  padding: 4px 6px;
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.searchGroup > .searchResultTitle {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px;
+}
+
+.searchResultCount,
+.searchResultMeta {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+}
+
 .searchResultTitle {
   overflow: hidden;
   font-size: 13px;

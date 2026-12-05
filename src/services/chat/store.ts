@@ -1,7 +1,6 @@
 import { create } from 'zustand'
 import { createId } from '../../utils/id.js'
 import { ApiError, streamMessage } from '../api/client.js'
-import type { CreateMessageRequest } from '../api/types.js'
 import {
   extractFileIds,
   getFileErrorCode,
@@ -16,6 +15,8 @@ import {
   clampEffort,
   continuationEffort,
   effectivePrefs,
+  extendedRequestFields,
+  supportsExtendedMode,
   type EffectivePrefs,
 } from '../models/parse.js'
 import { findModel } from '../models/store.js'
@@ -31,6 +32,7 @@ import {
 } from './drafts.js'
 import { createLatestReminder } from './latestReminder.js'
 import { migrateGroupsIfNeeded } from './migrateGroups.js'
+import { selectPathToMessage, type SearchHit } from './search.js'
 import {
   applyEvent,
   canContinueReply,
@@ -83,23 +85,10 @@ const SYSTEM_PROMPT = [
 ].join('\n')
 /** 保留最近打开的详情；当前会话、生成中及尚未成功保存的会话不淘汰。 */
 const SESSION_CACHE_LIMIT = 5
-/** 安全审核固定开启，所有请求都走扩展模式 */
-const SAFETY_CHECK = { level: 'high' } as const
 /** 服务端判定 file_id 失效后，重新补传并重发的最多次数（不含首次请求） */
 const FILE_RETRY_LIMIT = 2
 /** 退避基数，第 n 次重试等待 2^n 倍；连续失败达到上限就放弃，把原始报错展示出来 */
 const FILE_RETRY_BASE_DELAY = 1000
-
-/** 阅读链接始终开启，智能搜索开关控制是否另行声明搜索工具（含边想边搜）。 */
-const serverTools = (search: boolean): CreateMessageRequest['tools'] => {
-  const tools: CreateMessageRequest['tools'] = [
-    { type: 'deepseek_read_url', name: 'deepseek_read_url' },
-  ]
-  if (search) {
-    tools.push({ type: 'deepseek_web_search', name: 'deepseek_web_search' })
-  }
-  return tools
-}
 
 /** 允许自动补标题的请求；手动重命名后取消本轮标题写入，包含主动清空标题的情况。 */
 const titleRequests = new Set<AbortController>()
@@ -122,6 +111,7 @@ type ChatState = {
   draftPrefs: SessionPrefs
   /** 正在生成回复的会话 */
   streaming: Record<string, AbortController>
+  searchTarget: { sessionId: string; messageId: string; nonce: number } | null
 }
 
 export const useChatStore = create<ChatState>(() => ({
@@ -136,6 +126,7 @@ export const useChatStore = create<ChatState>(() => ({
   activeId: null,
   draftPrefs: {},
   streaming: {},
+  searchTarget: null,
 }))
 
 const { getState: get, setState: set } = useChatStore
@@ -168,6 +159,7 @@ const deletionTasks = new Set<Promise<boolean>>()
 const streamFlushes = new Map<string, () => void>()
 let accessSequence = 0
 let historyEpoch = 0
+let searchNavigationSequence = 0
 let initTask: Promise<void> | undefined
 const sessionLoads = new Map<string, { promise: Promise<void> }>()
 
@@ -543,10 +535,27 @@ export const selectSession = (id: string) => {
     // 切到已有会话，之前选的分组归属与草稿选择就都作废了
     pendingGroupId = null
     touchSession(id)
-    set({ activeId: id, draftPrefs: {} })
+    set({ activeId: id, draftPrefs: {}, searchTarget: null })
     void ensureSessionLoaded(id)
     trimSessionCache()
   }
+}
+
+/** 搜索结果点到隐藏分支时，先恢复路径，再让消息列滚到该消息。 */
+export const openSearchHit = async (hit: SearchHit): Promise<void> => {
+  const nonce = ++searchNavigationSequence
+  selectSession(hit.sessionId)
+  if (!hit.messageId) {return}
+  await ensureSessionLoaded(hit.sessionId)
+  if (nonce !== searchNavigationSequence || get().activeId !== hit.sessionId) {return}
+  const previous = getSession(hit.sessionId)
+  if (!previous) {return}
+  const selected = selectPathToMessage(previous, hit.messageId)
+  if (selected !== previous) {
+    updateSession(hit.sessionId, () => selected)
+    persist(hit.sessionId)
+  }
+  set({ searchTarget: { sessionId: hit.sessionId, messageId: hit.messageId, nonce } })
 }
 
 export const renameSession = (id: string, title: string) => {
@@ -1181,7 +1190,8 @@ const waitForRetry = (attempt: number, signal: AbortSignal) =>
  */
 const streamReply = async (sessionId: string, initial: AssistantMessage, request: Request) => {
   const controller = new AbortController()
-  if (!getSession(sessionId)?.title) {
+  const model = initial.model ?? sessionPrefsFor(sessionId).model
+  if (!getSession(sessionId)?.title && supportsExtendedMode(model)) {
     titleRequests.add(controller)
   }
   set((state) => ({ streaming: { ...state.streaming, [sessionId]: controller } }))
@@ -1206,7 +1216,6 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         const latestReminder = prepared.prefix
           ? prepared.prefix.latestReminder
           : createLatestReminder(useSettings.getState())
-        const model = initial.model ?? sessionPrefsFor(sessionId).model
         // 二次兜底：历史残留的档位绝不原样发给不支持的模型
         const effort = requestEffort(initial.effort, model)
         reply = { ...initial, latestReminder, effort: effort === 'off' ? undefined : effort }
@@ -1227,9 +1236,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             messages,
             thinking: { type: effort === 'off' ? 'disabled' : 'enabled' },
             ...(effort === 'off' ? {} : { output_config: { effort } }),
-            safety_check: SAFETY_CHECK,
-            tools: serverTools(initial.search ?? false),
-            ...(titleRequests.has(controller) ? { title: { enabled: true } } : {}),
+            ...extendedRequestFields(model, initial.search ?? false, titleRequests.has(controller)),
           },
           controller.signal
         )

@@ -1,6 +1,6 @@
 {
   "project": "DeepSeek APP Replica（官方 chat-demo 前端 + Capacitor 8 安卓壳）",
-  "last_updated": "2026-12-02",
+  "last_updated": "2026-12-05",
   "rules": {
     "single_active_feature": true,
     "passing_requires_evidence": true,
@@ -15,8 +15,39 @@
     "inferred": "有充分依据（规范推演、等价环境实测、产物检查）但未在目标设备上确认。可以认为大概率是对的，不可以当成已验过。",
     "passing": "要求的验证已通过，证据已记录。只用于不涉及设备行为的条目（静态门、纯逻辑、产物检查）；涉及设备行为的一律用 verified 或 inferred 表示证据等级，不许标 passing。"
   },
-  "note": "清单 68 条（2026-12-02：模型选择与推理档位 + Android 16 键盘误关修复）。口径：涉及设备行为的一律标 verified 或 inferred，不许标 passing——标签只说明「在哪种环境验过」，不说明「大概没问题」。本轮新增 model-001（模型清单来自 /models、四档推理、三层设置、能力表只在供应商、贴图拦截）；标 inferred：探针 26/26 与 36 条纯函数/格式测试都只是等价环境，真实 /models 的 effort 字段、服务端对 output_config.effort 的接受度、真机交互都未验。同日验收反馈另修 keyboard-002（Android 16 键盘一闪就收）、模型卡片横向出界、设置「模型」页并入「个性化」；keyboard-002 在 0.4.32 真机验收通过（标 verified），card 与胶囊高亮在真机验收正常（标 inferred，因为底层接口行为未独立核对）。上一轮的 viewer-001 / share-001 / picker-001 仍是 inferred。",
+  "note": "清单 69 条（2026-12-04：模型选择与推理档位 + Android 16 键盘误关修复）。口径：涉及设备行为的一律标 verified 或 inferred，不许标 passing——标签只说明「在哪种环境验过」，不说明「大概没问题」。本轮新增 model-001（模型清单来自 /models、四档推理、三层设置、能力表只在供应商、贴图拦截）；标 inferred：探针 26/26 与 36 条纯函数/格式测试都只是等价环境，真实 /models 的 effort 字段、服务端对 output_config.effort 的接受度、真机交互都未验。同日验收反馈另修 keyboard-002（Android 16 键盘一闪就收）、模型卡片横向出界、设置「模型」页并入「个性化」；keyboard-002 在 0.4.32 真机验收通过（标 verified），card 与胶囊高亮在真机验收正常（标 inferred，因为底层接口行为未独立核对）。上一轮的 viewer-001 / share-001 / picker-001 仍是 inferred。",
   "features": [
+    {
+      "id": "feedback-034",
+      "priority": 1,
+      "area": "compat",
+      "title": "0.4.34：顶部、报错、上下文、搜索、性能、数据与 pro 反馈",
+      "user_visible_behavior": "普通顶部与页面同色；上下文和请求体错误有中文说明；预算读数对应下一请求；同会话多处搜索命中可定位；长会话窗口化；pro 发送普通对话请求；旧数据与证书保持可覆盖安装。",
+      "status": "in_progress",
+      "work_packages": {
+        "P1": "inferred：Android 10 真机顶部 A/B/C 未取证",
+        "P2": "inferred：无头 UI 与纯函数通过，真机未验",
+        "P3": "inferred：预算公式与 80/90/100 探针通过，真实保留输出仍待接口校准",
+        "P4": "inferred：无头 Chrome 224 条窗口化会话搜索 16/16，真机未验",
+        "P5": "in_progress：滚动分位数与零长任务达标；流式分段解析量线性且能跑完 60 秒，首屏／流式长任务及单次解析 8ms 门未达标",
+        "P6": "inferred：签名固定且有门禁，覆盖安装七类数据待真机前后快照",
+        "P7": "inferred：EOF JSON 400 文案探针通过，真机未验",
+        "P8": "inferred：pro/flash 请求体抓包通过，真实 pro 响应由用户安装后测试"
+      },
+      "verification": [
+        "2026-12-05 本机 Chrome 158 无头 / 360×800@3：_probe/model-picker.mjs 48/48、usage-bar.mjs 28/28、sider-search.mjs 16/16；_probe/search-perf.mjs 在 20,502,000 字符语料上 43.2ms",
+        "2026-12-05 本机 Chrome 158 无头 / 4× CPU / 2000 条×2KB / v0.4.34 dist：打开 1.025s；滚动 P95 14ms、最慢 P99 20.9ms、滚动长任务 0 次；打开长任务 374/594ms，P5 首屏长任务门未通过",
+        "2026-12-05 本机 Chrome 158 无头 / 360×800@3 / 4× CPU：_probe/stream-perf.mjs 60 秒 600/600 段完成、Markdown 累计解析 28,092/28,092 字符；200 次解析最大 39.1ms，观测 170 余次长任务、最长 245ms，流式 3/5 门通过",
+        "2026-12-04 本机 Chrome 158 无头：tools/measure-layout.mjs 10/10 档，模拟 top=24 时 paddingTop=24、top=0 时 paddingTop=0；只算 inferred",
+        "_probe/data-preserve.mjs 可在同一真机覆盖安装前后比较会话、分组、附件、用户存储键哈希；当前目标设备未连接，尚未运行"
+      ],
+      "evidence": [
+        "目标设备据反馈为华为 WLZ-AN00 / Android 10 / WebView 114 / 360×800@3 / WebView 视口 360×759；该设备不在本机，所有设备结论仍为 inferred",
+        "2026-12-05 release/DS-Echo-0.4.34-20261205-debug.apk：com.yang.adeepseek / versionCode 434 / 证书 SHA-256 b260ff66942b48c4c2a6e8ede02f5f4c4cd0c9a5335b4652c54d11d50f414db7 与旧包相同；_probe/verify-apk.mjs 退出 0，内嵌 180 个 dist 文件逐字节相同；APK SHA-256 C1E5B8558AE662EF59397DFC30E06730F4391DE18034B446DFD54A2494B3288E",
+        "不使用付费 API Key；真实 GET /models 与 pro SSE 响应未取，用户将自行安装测试"
+      ],
+      "notes": "本条保持 in_progress：P5 打开／流式长任务与单次解析门、P1/P6/P8 真机或服务端证据仍未齐。不得把无头浏览器或源码推理记为 verified。"
+    },
     {
       "id": "keyboard-002",
       "priority": 1,
@@ -1172,7 +1203,18 @@
       "title": "四边安全区在 APK 里真的生效",
       "user_visible_behavior": "侧栏抽屉标题、搜索结果标题不再压在手机状态栏上，关闭按钮点得到；底部内容不被手势条压住；横屏左右留白按较宽的一侧镜像。",
       "status": "inferred",
+      "device_readings": {
+        "environment": "华为 WLZ-AN00 / Android 10 / WebView 114 / 0.4.34：设备不在本机，待反馈者取证",
+        "safeAreaInsetTop": null,
+        "appSafeTop": null,
+        "framePaddingTop": null,
+        "frameRect": null,
+        "innerHeight": null,
+        "screenHeight": null,
+        "visualViewportHeight": null
+      },
       "verification": [
+        "2026-12-04 本机 Chrome 158 无头：tools/measure-layout.mjs 十档通过，模拟 top=24/0 时 frame paddingTop=24/0；不能代替 WLZ-AN00 真机取证",
         "探针 `_probe/safe-area.mjs` 6/6：未注入时为 0、注入 44px 后变量跟随、主容器 paddingTop=44、抽屉 top=44",
         "六道门全绿"
       ],

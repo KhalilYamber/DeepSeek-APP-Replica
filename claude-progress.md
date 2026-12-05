@@ -1130,3 +1130,15 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 文档：CHANGELOG 的 `[未发布]` 改为 `[0.4.33] — 2026-12-02`；README 去掉已删除文件的引用，补模型清单解析条目；claude-progress 更新最近发布与验收状态
 - 验证：`pnpm type` / `pnpm lint`（172 文件）/ `pnpm test`（314 条）全绿；本轮没有改运行时行为，未重打 APK，0.4.33 沿用作者已验收的那一份（10,460,581 字节，SHA256 `7C5046D66702C8A73EF305CA41BF9DAA59FC8A9FB5A1F2EE297929B690310C80`）
 
+### Session 050
+
+- 日期：2026-12-05；版本 0.4.34 / versionCode 434。按反馈处理 P1–P8，本轮只完成本地开发与验收，不推送 GitHub、不打远程 Release、不更新 GitHub Pages。用户将自行发布，并让华为手机反馈者安装新版。
+- P8：已知 flash 才附带 `tools`、`safety_check` 与自动标题；pro 和未知模型走普通 Messages 请求。`model-picker` 真抓本地请求体 48/48，pro 无扩展字段，flash 搜索与读链接仍在。未用用户 API Key，真实 pro 服务端是否接受仍待用户测试。
+- P2/P3/P7：上下文错误识别四个服务端数字与「开启新对话」；JSON 起始处 EOF 400 改成人话，其他 400 原文保留。用量分母改为窗口减去最大输出预留，缺预留显式显示未知，按可见分支最后一次用量与续写模型计算。`usage-bar` 28/28，截图在 `screenshots/usage-context-error.png` 与 `usage-eof-error.png`。
+- P4：搜索每条消息命中、会话计数、隐藏分支与长消息定位、高亮；查询做 NFKC 与空白归一，无空格查询有等价快速排除。`sider-search` 16/16，20,502,000 字符合成语料单次 43.2ms，截图在 `screenshots/sider-search-multi.png` 与 `sider-search-tap.png`。
+- P5：2000 条长会话采用 32 行窗口；流式 Markdown 已完成段落只解析一次，尾段临时显示原文。0.4.34 dist 的 Chrome 158 无头 / 360×800@3 / CPU 4×：打开可交互 1.025s、滚动 P95 14ms / 最慢 P99 20.9ms / 长任务 0；打开仍有 374/594ms 长任务。60 秒流式 600/600 段完成、累计解析 28,092 字符（1×），但长任务 170 余次、最长 245ms、单次解析最长 39.1ms；P5 保持 in_progress。旧版滚动数字已备份到 `screenshots/perf-baseline-v033.md`，新数字在 `docs/perf-baseline.md`。
+- P6：数据库仍 v13，无删除存储与旧键；`android/app/build.gradle` 固定旧证书备份，缺失即失败，`AGENTS.md` 已登记。`_probe/data-preserve.mjs` 可在同一 debug 真机覆盖安装前后取哈希快照；本机无目标手机，七类数据、两次冷启与 ZIP 前后哈希没有真机证据，不能标通过。
+- P1：普通顶部模式把状态栏放在 WebView 上方并跟随亮／暗主题；`measure-layout` 10/10 模拟档通过。华为 WLZ-AN00 / Android 10 / WebView 114 不在本机，A/B/C 分支和顶部四组读数待反馈者截图或设备取证；`safe-area-001` 仍为 inferred。
+- 全局门：`pnpm type` 0、`pnpm lint` 0（176 文件，0 警告）、`pnpm test` 0（328/328）、`pnpm build` 0、`node tools/scan-compat.mjs` 0（error 0 / hint 1 / info 9）、`./init.ps1` 0。全仓 `pnpm exec oxfmt --check .` 退出 1，87 个格式差异；开工前干净基线已有 86 个，受本轮文件范围约束未批量改无关文件。本轮新增的 12 个源码／测试／探针文件格式检查退出 0。
+- APK：`release/DS-Echo-0.4.34-20261205-debug.apk`，10,699,362 字节，SHA-256 `C1E5B8558AE662EF59397DFC30E06730F4391DE18034B446DFD54A2494B3288E`。`_probe/verify-apk.mjs` 退出 0：包名 `com.yang.adeepseek`、versionCode 434、证书 SHA-256 `b260ff66942b48c4c2a6e8ede02f5f4c4cd0c9a5335b4652c54d11d50f414db7` 与旧包一致，APK 内 180 个 dist 文件逐字节匹配。无目标真机、无真实 pro 请求、无覆盖安装实测；截图与原始探针数据均在忽略版本控制的 `screenshots/`。
+

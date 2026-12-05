@@ -1,7 +1,10 @@
+import { Capacitor } from '@capacitor/core'
+import { StatusBar, type Style } from '@capacitor/status-bar'
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { resolveSafeSide } from './safeArea.js'
 import { attachViewport, detachViewport } from './viewport/engine.js'
 import { enterSendsFor, isAppleTouchDevice } from './viewport/inputMode.js'
+import { statusBarTheme } from './viewport/statusBarTheme.js'
 
 /**
  * 按移动端布局的三种情况，逗号＝或：
@@ -55,7 +58,11 @@ export const useEnterSends = () => enterSendsFor(useIsMobile(), useTouchFirst())
 
 /** 当前是不是 Apple 触屏设备；只在事件处理里现读，不需要订阅 */
 export const isAppleTouch = () =>
-  isAppleTouchDevice(navigator.vendor ?? '', navigator.platform ?? '', navigator.maxTouchPoints ?? 0)
+  isAppleTouchDevice(
+    navigator.vendor ?? '',
+    navigator.platform ?? '',
+    navigator.maxTouchPoints ?? 0
+  )
 
 /**
  * 把根容器交给视口引擎。
@@ -100,6 +107,21 @@ const readSideInsets = () => {
 
 /** 把横屏镜像安全边距写进 `--app-safe-side`，并在布局突变期间压住过渡 */
 export const useViewportLayoutSync = () => {
+  useLayoutEffect(() => {
+    if (Capacitor.getPlatform() !== 'android') {
+      return
+    }
+    const syncStatusBar = () => {
+      const theme = statusBarTheme(document.body.hasAttribute('data-ds-dark-theme'))
+      void StatusBar.setBackgroundColor({ color: theme.color }).catch(() => {})
+      void StatusBar.setStyle({ style: theme.style as Style }).catch(() => {})
+    }
+    const observer = new MutationObserver(syncStatusBar)
+    observer.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
+    syncStatusBar()
+    return () => observer.disconnect()
+  }, [])
+
   useLayoutEffect(() => {
     const root = document.documentElement
     let insets = readSideInsets()

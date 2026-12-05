@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { IconCloseOutline16, IconSearchOutline16 } from '../base/icons.js'
 import { searchSessions } from '../../services/chat/db.js'
-import type { SearchHit } from '../../services/chat/search.js'
-import { selectSession } from '../../services/chat/store.js'
+import { normalizeQuery, type SearchHit } from '../../services/chat/search.js'
+import { openSearchHit } from '../../services/chat/store.js'
 import { closeMobileSider } from './mobileSiderState.js'
 import styles from './Sider.module.css'
 
@@ -22,15 +22,16 @@ export type SearchState = {
 export const useSessionSearch = (query: string): SearchState => {
   const [state, setState] = useState<SearchState>({ hits: [], pending: false })
   useEffect(() => {
-    const needle = query.trim()
+    const needle = normalizeQuery(query)
     if (!needle) {
       setState({ hits: [], pending: false })
       return
     }
     let cancelled = false
+    const controller = new AbortController()
     setState((prev) => ({ hits: prev.hits, pending: true }))
     const timer = setTimeout(() => {
-      void searchSessions(needle)
+      void searchSessions(needle, 40, controller.signal)
         .then((hits) => {
           if (!cancelled) {
             setState({ hits, pending: false })
@@ -44,6 +45,7 @@ export const useSessionSearch = (query: string): SearchState => {
     }, DEBOUNCE_MS)
     return () => {
       cancelled = true
+      controller.abort()
       clearTimeout(timer)
     }
   }, [query])
@@ -87,7 +89,7 @@ export const SearchBox = ({
   )
 }
 
-/** 搜索结果列表：一个会话一条，点开即切换到那个对话。 */
+/** 搜索结果按会话分组，每条消息可单独定位。 */
 export const SearchResults = ({ state }: { state: SearchState }) => {
   const t = useTranslate()
   if (state.hits.length === 0) {
@@ -97,27 +99,48 @@ export const SearchResults = ({ state }: { state: SearchState }) => {
       </div>
     )
   }
+  const groups = new Map<string, SearchHit[]>()
+  for (const hit of state.hits) {
+    const rows = groups.get(hit.sessionId) ?? []
+    rows.push(hit)
+    groups.set(hit.sessionId, rows)
+  }
   return (
     <>
-      {state.hits.map((hit) => (
-        <button
-          key={hit.sessionId}
-          type="button"
-          className={styles.searchResult}
-          onClick={() => {
-            selectSession(hit.sessionId)
-            closeMobileSider()
-          }}
-        >
-          <span className={styles.searchResultTitle}>{hit.title || t('untitledChat')}</span>
-          {hit.snippet ? (
-            <span className={styles.searchResultSnippet}>
-              {hit.snippet.before}
-              <mark className={styles.searchMatch}>{hit.snippet.match}</mark>
-              {hit.snippet.after}
-            </span>
-          ) : null}
-        </button>
+      {[...groups].map(([id, hits]) => (
+        <div key={id} className={styles.searchGroup}>
+          <div className={styles.searchResultTitle}>
+            {hits[0].title || t('untitledChat')}
+            <span className={styles.searchResultCount}>{t('searchMatchCount', { count: hits[0].count })}</span>
+          </div>
+          {hits.map((hit) => (
+            <button
+              key={hit.messageId ?? 'title'}
+              type="button"
+              className={styles.searchResult}
+              data-message-id={hit.messageId ?? undefined}
+              onClick={() => {
+                void openSearchHit(hit)
+                closeMobileSider()
+              }}
+            >
+              {hit.snippet ? (
+                <span className={styles.searchResultSnippet}>
+                  {hit.snippet.before}
+                  <mark className={styles.searchMatch}>{hit.snippet.match}</mark>
+                  {hit.snippet.after}
+                </span>
+              ) : t('searchTitleMatch')}
+              {hit.hidden || hit.needsExpand ? (
+                <span className={styles.searchResultMeta}>
+                  {hit.hidden ? t('searchHiddenBranch') : null}
+                  {hit.hidden && hit.needsExpand ? ' · ' : null}
+                  {hit.needsExpand ? t('searchNeedsExpand') : null}
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
       ))}
     </>
   )

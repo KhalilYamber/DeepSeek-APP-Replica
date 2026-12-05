@@ -1,4 +1,5 @@
 import type { ServerToolUseBlock } from '../../api/types.js'
+import { usedTokens } from '../../contextUsage.js'
 import { getVisibleMessages, normalizeSession } from '../branches.js'
 import { describeReply } from '../describe.js'
 import type { AssistantMessage, Message, ReplyBlock, Session, UserMessage } from '../types.js'
@@ -198,13 +199,7 @@ const replyStatus = ({ status, stopReason }: AssistantMessage): ChatMessageStatu
 }
 
 /** 最近一次请求的输入（含缓存）与输出之和，即这一条结束时的上下文 token。 */
-const contextTokens = ({ usage }: AssistantMessage) =>
-  usage
-    ? usage.input_tokens +
-      usage.cache_creation_input_tokens +
-      usage.cache_read_input_tokens +
-      usage.output_tokens
-    : 0
+const contextTokens = ({ usage }: AssistantMessage) => (usage ? usedTokens(usage) : 0)
 
 /** 消息按父节点优先重新编号为 1…n，保证 parent_id 小于 id。 */
 const numberMessages = (messages: Message[]) => {

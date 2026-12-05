@@ -38,16 +38,20 @@ const readArtifact = async () => {
   return { version, builtAt }
 }
 
-const CHROME = process.env.PROBE_CHROME ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+const CHROME =
+  process.env.PROBE_CHROME ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 const PORT = Number(process.env.PROBE_DEVTOOLS_PORT ?? 9581)
 const WEB_PORT = Number(process.env.PROBE_WEB_PORT ?? 8143)
 const PROFILE = join(tmpdir(), 'scroll-perf-profile')
-const WIDTH = Number(process.env.PROBE_WIDTH ?? 390)
-const HEIGHT = Number(process.env.PROBE_HEIGHT ?? 844)
+const WIDTH = Number(process.env.PROBE_WIDTH ?? 360)
+const HEIGHT = Number(process.env.PROBE_HEIGHT ?? 800)
+const DPR = Number(process.env.PROBE_DPR ?? 3)
+const CPU_RATE = Number(process.env.PROBE_CPU_RATE ?? 4)
 /** 会话里的消息条数：600 条足够走完 content-visibility 的「未测量 → 已测量」全流程 */
-const MESSAGES = Number(process.env.PROBE_MESSAGES ?? 600)
+const MESSAGES = Number(process.env.PROBE_MESSAGES ?? 2000)
 /** 每帧滚动 clientHeight / 这个数：8 → 约 105 px/帧（快速滑动的手感） */
-const STEP_DIVISOR = Number(process.env.PROBE_STEP_DIVISOR ?? 8)
+const STEP_DIVISOR = Number(process.env.PROBE_STEP_DIVISOR ?? 1)
+const PROFILE_OPEN = process.env.PROBE_PROFILE_OPEN === '1'
 const SESSION_ID = 'probe-scroll-perf'
 const TITLE = '流畅度基线会话'
 const DOC = join(REPO, 'docs', 'perf-baseline.md')
@@ -90,7 +94,9 @@ const answerText = (index) => {
     FENCE,
     '',
     '行内公式再来两个 $O(n^{2})$ 与 $\\frac{\\partial RSS}{\\partial \\theta}$，保证每段都有公式与代码块的工作量。',
-  ].join('\n')
+  ]
+    .join('\n')
+    .padEnd(2048, '字')
 }
 
 const buildMessages = () => {
@@ -100,7 +106,11 @@ const buildMessages = () => {
     messages.push({
       id: `perf-u${i}`,
       role: 'user',
-      content: `探针问题 ${i + 1}：把第 ${i + 1} 段的最小二乘推导复核一遍，重点看条件数与加权形式。`,
+      content:
+        `探针问题 ${i + 1}：把第 ${i + 1} 段的最小二乘推导复核一遍，重点看条件数与加权形式。`.padEnd(
+          2048,
+          '字'
+        ),
       files: [],
       createdAt: now - (MESSAGES - i * 2) * 3000,
     })
@@ -114,6 +124,11 @@ const buildMessages = () => {
       status: 'done',
       blocks: [{ type: 'text', text: answerText(i) }],
     })
+  }
+  // 与当前 v13 会话格式一致，避免把旧版线性会话的首次规范化写库计入常规打开性能。
+  for (let i = 0; i < messages.length; i++) {
+    messages[i].parentId = messages[i - 1]?.id ?? null
+    messages[i].selectedChildId = messages[i + 1]?.id
   }
   return messages
 }
@@ -146,7 +161,8 @@ const seedExpression = (messages) => `new Promise(function (resolve, reject) {
         title: ${JSON.stringify(TITLE)},
         createdAt: now,
         updatedAt: now,
-        messages: messages
+        messages: messages,
+        rootMessageId: messages[0]?.id ?? null
       })
       tx.objectStore('sessionSummaries').put({
         id: ${JSON.stringify(SESSION_ID)},
@@ -213,22 +229,6 @@ const measureExpression = `(async function () {
   }
   if (!longTaskSupported) return { ok: false, error: 'longtask-unsupported' }
 
-  // 诊断（不作门禁）：主线程忙等 150ms，看观察者会不会把它报成 longtask。
-  // 实测这一页上没报（原因未查清），而滚动期间的真实长任务能被记到（见下方 rounds），
-  // 所以「0 次长任务」的可信度由 supportedEntryTypes 与滚动中的实际记录共同支撑，
-  // 不靠这条忙等自检。判定用「忙等前已有的条数」为界：忙等跑在一次 Runtime.evaluate 的任务里，
-  // 该任务在这之前就已开始（扫滚动层、装观察者），按 startTime 卡窗口会把自己漏掉。
-  var selfCheckBefore = longs.length
-  var busyUntil = performance.now() + 150
-  while (performance.now() < busyUntil) {
-    // 故意占住主线程
-  }
-  await idleFrames(3)
-  var selfCheckSeen = false
-  for (var s = selfCheckBefore; s < longs.length; s++) {
-    if (longs[s].duration >= 100) selfCheckSeen = true
-  }
-
   var FRAME_CAP = 9000
 
   var runRound = function (direction) {
@@ -243,6 +243,7 @@ const measureExpression = `(async function () {
       var samples = []
       var lastTime = 0
       var startedAt = 0
+      var startedWall = Date.now()
       var stuck = 0
 
       var finish = function (reason) {
@@ -286,6 +287,10 @@ const measureExpression = `(async function () {
         }
         if (frames.length >= FRAME_CAP) {
           finish('cap')
+          return
+        }
+        if (Date.now() - startedWall > 60000) {
+          finish('wall-cap')
           return
         }
         el.scrollTop = top + (direction === 'down' ? step : -step)
@@ -353,14 +358,14 @@ const measureExpression = `(async function () {
   return {
     ok: true,
     longTaskSupported: longTaskSupported,
-    longTaskSelfCheck: selfCheckSeen,
     env: {
       userAgent: navigator.userAgent,
       cores: navigator.hardwareConcurrency,
       dpr: window.devicePixelRatio
     },
     list: {
-      messages: column ? column.children.length : 0,
+      messages: column ? Number(column.getAttribute('data-total-messages')) : 0,
+      mounted: column ? column.querySelectorAll('[data-search-message-id]').length : 0,
       longColumn: Boolean(column),
       scrollHeight: el.scrollHeight,
       clientHeight: el.clientHeight,
@@ -389,7 +394,6 @@ const chrome = spawn(
   CHROME,
   [
     '--headless',
-    '--disable-gpu',
     '--no-sandbox',
     '--hide-scrollbars',
     '--mute-audio',
@@ -437,9 +441,15 @@ const send = (method, params = {}) =>
     ws.send(JSON.stringify({ id, method, params }))
   })
 const evaluate = async (expression) => {
-  const res = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+  const res = await send('Runtime.evaluate', {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+  })
   if (res.result?.exceptionDetails) {
-    throw new Error(res.result.exceptionDetails.exception?.description ?? res.result.exceptionDetails.text)
+    throw new Error(
+      res.result.exceptionDetails.exception?.description ?? res.result.exceptionDetails.text
+    )
   }
   return res.result?.result?.value
 }
@@ -477,13 +487,17 @@ try {
   await send('Emulation.setDeviceMetricsOverride', {
     width: WIDTH,
     height: HEIGHT,
-    deviceScaleFactor: 2,
+    deviceScaleFactor: DPR,
     mobile: WIDTH < 768,
     screenWidth: WIDTH,
     screenHeight: HEIGHT,
   })
+  await send('Emulation.setCPUThrottlingRate', { rate: CPU_RATE })
   await send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/` })
-  await waitFor(`document.getElementById('root') && document.getElementById('root').children.length > 0`, 30000)
+  await waitFor(
+    `document.getElementById('root') && document.getElementById('root').children.length > 0`,
+    30000
+  )
   // 没有 Key 会自动弹设置窗；须知页盖在最上面，都会挡住后面的点击
   await evaluate(`localStorage.setItem('chat-demo:api-key', 'sk-probe-not-real')`)
   await evaluate(`(function () {
@@ -499,9 +513,14 @@ try {
   check(`造了一条 ${MESSAGES} 条的会话`, seeded === MESSAGES, `${seeded} 条`)
 
   await send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/` })
-  await waitFor(`document.getElementById('root') && document.getElementById('root').children.length > 0`, 30000)
+  await waitFor(
+    `document.getElementById('root') && document.getElementById('root').children.length > 0`,
+    30000
+  )
   await sleep(600)
-  await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+  await evaluate(
+    `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`
+  )
   await evaluate(`(function () {
     var btn = document.querySelector('button[aria-label="打开边栏"]')
     if (btn) btn.click()
@@ -518,16 +537,63 @@ try {
     }
     return null
   })()`)
-  if (spot) {
-    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: spot.x, y: spot.y, button: 'left', clickCount: 1 })
-    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: spot.x, y: spot.y, button: 'left', clickCount: 1 })
+  await evaluate(
+    `window.__openLongs=[]; new PerformanceObserver(function (list) { list.getEntries().forEach(function (entry) { window.__openLongs.push(entry.duration) }) }).observe({ entryTypes: ['longtask'] })`
+  )
+  if (PROFILE_OPEN) {
+    await send('Profiler.enable')
+    await send('Profiler.start')
   }
-  // 600 条消息要全部挂载（含 Markdown/AST 与公式），给它足够长的等待
+  const openStarted = Date.now()
+  if (spot) {
+    await send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x: spot.x,
+      y: spot.y,
+      button: 'left',
+      clickCount: 1,
+    })
+    await send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x: spot.x,
+      y: spot.y,
+      button: 'left',
+      clickCount: 1,
+    })
+  }
+  const firstVisible = await waitFor(
+    `document.querySelector('[data-search-message-id="perf-a${MESSAGES / 2 - 1}"] .ds-assistant-message-main-content')`,
+    30000
+  )
+  const openMs = Date.now() - openStarted
+  const openLongs = await evaluate(`window.__openLongs || []`)
+  if (PROFILE_OPEN) {
+    const profile = await send('Profiler.stop')
+    await writeFile(join(REPO, 'screenshots', 'perf-open.cpuprofile'), JSON.stringify(profile.result.profile))
+    ws.close()
+    chrome.kill()
+    server.kill()
+    await sleep(500)
+    await rm(PROFILE, { recursive: true, force: true }).catch(() => {})
+    console.log('首屏 CPU profile 已保存到 screenshots/perf-open.cpuprofile')
+    process.exit(0)
+  }
+  check('首屏可交互不超过 1.5 秒（4× CPU）', firstVisible >= 0 && openMs <= 1500, `${openMs}ms`)
+  check(
+    '打开阶段没有超过 200ms 的长任务',
+    openLongs.every((duration) => duration <= 200),
+    JSON.stringify(openLongs.slice(0, 8))
+  )
+  // 窗口化列表只挂载视口附近消息；总条数由列表属性报告。
   const opened = await waitFor(
-    `(document.body.textContent || '').indexOf('探针问题 ${MESSAGES / 2}') >= 0`,
+    `document.querySelector('[data-total-messages="${MESSAGES}"]')`,
     180000
   )
-  check('会话打开了、消息挂满了', opened >= 0, opened >= 0 ? `${(opened / 1000).toFixed(1)}s` : '超时')
+  check(
+    '会话打开了、消息挂满了',
+    opened >= 0,
+    opened >= 0 ? `${(opened / 1000).toFixed(1)}s` : '超时'
+  )
 
   const raw = await evaluate(measureExpression)
   if (!raw?.ok) {
@@ -539,16 +605,30 @@ try {
     const totalLong = rounds.reduce((sum, round) => sum + round.longTaskCount, 0)
     const totalLongMs = rounds.reduce((sum, round) => sum + round.longTaskTotalMs, 0)
 
-    check(`会话里的 ${MESSAGES} 条消息都在 DOM 里`, raw.list.messages === MESSAGES, `${raw.list.messages} 条`)
+    check(`会话确有 ${MESSAGES} 条消息`, raw.list.messages === MESSAGES, `${raw.list.messages} 条`)
+    check('窗口内挂载消息不超过 32 条', raw.list.mounted <= 32, `${raw.list.mounted} 条`)
     check('长列表启用了 content-visibility', raw.list.longColumn === true)
+    check(
+      '滚动 P95 ≤33ms、P99 ≤50ms',
+      rounds.every(
+        (round) => percentile(round.frames, 95) <= 33 && percentile(round.frames, 99) <= 50
+      ),
+      rounds
+        .map(
+          (round) =>
+            `${round.direction}:${round1(percentile(round.frames, 95))}/${round1(percentile(round.frames, 99))}`
+        )
+        .join(' / ')
+    )
+    check(
+      '滚动没有长任务',
+      rounds.every((round) => round.longTaskCount === 0),
+      rounds.map((round) => round.longTaskCount).join(' / ')
+    )
     check(
       '长任务采集可用（supportedEntryTypes 含 longtask）',
       raw.longTaskSupported === true,
-      raw.longTaskSupported
-        ? raw.longTaskSelfCheck
-          ? '有能力，忙等自检也记到了'
-          : '有能力；忙等自检没记到（已知假阴性，滚动中的真实长任务能记到，见下表）'
-        : '这个环境不支持 longtask，长任务数字不可信'
+      raw.longTaskSupported ? '此环境支持 longtask' : '此环境不支持 longtask，长任务数字不可信'
     )
     check(
       '两轮都采到了足够的帧',
@@ -561,20 +641,27 @@ try {
       rounds.map((round) => (round.reachedEnd ? '到位' : `${round.stopReason} 收工`)).join(' / ')
     )
 
-    const chromeVersion = (raw.env.userAgent.match(/(?:Headless)?Chrome\/([\d.]+)/) ?? [])[1] ?? '未知'
+    const chromeVersion =
+      (raw.env.userAgent.match(/(?:Headless)?Chrome\/([\d.]+)/) ?? [])[1] ?? '未知'
     const stamp = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' })
     const artifact = await readArtifact()
 
     const line = (round) =>
-      `${round.direction === 'down' ? '向下' : '向上'}: 帧 ${round.frameCount} / P50 ${round1(percentile(round.frames, 50))}ms / P95 ${round1(percentile(round.frames, 95))}ms / 最大 ${round1(Math.max(...round.frames))}ms / 长任务 ${round.longTaskCount} 次 ${Math.round(round.longTaskTotalMs)}ms`
+      `${round.direction === 'down' ? '向下' : '向上'}: 帧 ${round.frameCount} / P50 ${round1(percentile(round.frames, 50))}ms / P95 ${round1(percentile(round.frames, 95))}ms / P99 ${round1(percentile(round.frames, 99))}ms / 最大 ${round1(Math.max(...round.frames))}ms / 长任务 ${round.longTaskCount} 次 ${Math.round(round.longTaskTotalMs)}ms`
 
     console.log(`\n=== 流畅度基线（v${artifact.version} dist）===`)
-    console.log(`产物：dist 构建于 ${artifact.builtAt}（package.json v${artifact.version}，未重建）`)
-    console.log(`环境：无头 Chrome ${chromeVersion} / 本机 / ${WIDTH}×${HEIGHT}@${raw.env.dpr} / ${raw.env.cores} 逻辑核`)
+    console.log(
+      `产物：dist 构建于 ${artifact.builtAt}（package.json v${artifact.version}，未重建）`
+    )
+    console.log(
+      `环境：无头 Chrome ${chromeVersion} / 本机 / ${WIDTH}×${HEIGHT}@${raw.env.dpr} / ${raw.env.cores} 逻辑核`
+    )
     console.log(
       `会话：${raw.list.messages} 条消息，列表高 ${raw.list.scrollHeight} px，视口高 ${raw.list.clientHeight} px，DOM 节点 ${raw.list.nodes}`
     )
-    console.log(`步长：每帧 ${rounds[0].step} px（clientHeight/${STEP_DIVISOR}），顶部→底部→顶部两轮 + rAF 采样`)
+    console.log(
+      `步长：每帧 ${rounds[0].step} px（clientHeight/${STEP_DIVISOR}），顶部→底部→顶部两轮 + rAF 采样`
+    )
     for (const round of rounds) {
       console.log(`\n${line(round)}`)
       console.log(
@@ -584,13 +671,17 @@ try {
         `  长任务最长 ${Math.round(round.longTaskMaxMs)} ms；阶段分布（滚动进度 1/4 段）次数 ${round.longTaskQuarters.join(' / ') || '0 / 0 / 0 / 0'}，毫秒 ${round.longTaskQuarterMs.map((ms) => Math.round(ms)).join(' / ')}`
       )
       if (round.scrollHeightEnd !== round.scrollHeightStart) {
-        console.log(`  列表高度在滚动中 ${round.scrollHeightStart} → ${round.scrollHeightEnd} px（content-visibility 由估值换成实测）`)
+        console.log(
+          `  列表高度在滚动中 ${round.scrollHeightStart} → ${round.scrollHeightEnd} px（content-visibility 由估值换成实测）`
+        )
       }
     }
     console.log(
       `\n合计：帧 ${allFrames.length}，P50 ${round1(percentile(allFrames, 50))}ms，P95 ${round1(percentile(allFrames, 95))}ms，最大 ${round1(Math.max(...allFrames))}ms`
     )
-    console.log(`      长任务 ${totalLong} 次，共 ${Math.round(totalLongMs)} ms（占滚动时间约 ${((totalLongMs / rounds.reduce((sum, r) => sum + r.durationMs, 0)) * 100).toFixed(1)}%）`)
+    console.log(
+      `      长任务 ${totalLong} 次，共 ${Math.round(totalLongMs)} ms（占滚动时间约 ${((totalLongMs / rounds.reduce((sum, r) => sum + r.durationMs, 0)) * 100).toFixed(1)}%）`
+    )
 
     const cell = (value) => String(value)
     const table = rounds.map((round) => ({

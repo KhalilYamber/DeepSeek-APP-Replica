@@ -24,6 +24,13 @@ import {
 import { enterSendsFor, isAppleTouchDevice } from '../src/app/viewport/inputMode.ts'
 import { createCompositionTracker, isImeSettling } from '../src/utils/imeEnter.ts'
 
+test('属性：请求扩展字段由模型能力函数统一生成，标题注册也经过能力判定', () => {
+  const store = readFileSync('src/services/chat/store.ts', 'utf8')
+  assert.match(store, /\.\.\.extendedRequestFields\(model, initial\.search \?\? false, titleRequests\.has\(controller\)\)/)
+  assert.match(store, /!getSession\(sessionId\)\?\.title && supportsExtendedMode\(model\)/)
+  assert.doesNotMatch(store, /tools:\s*serverTools\(initial\.search/)
+})
+
 /** 固定种子的伪随机：同一条属性每次都撞同一批输入，失败可复现 */
 const makeRandom = (seed: number) => () => {
   seed |= 0

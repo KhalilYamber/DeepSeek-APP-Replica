@@ -211,7 +211,13 @@ const MEASURE_SCRIPT = `(() => {
 })()`
 
 const colors = process.stdout.isTTY
-  ? { red: '\u001b[31m', green: '\u001b[32m', yellow: '\u001b[33m', dim: '\u001b[2m', reset: '\u001b[0m' }
+  ? {
+      red: '\u001b[31m',
+      green: '\u001b[32m',
+      yellow: '\u001b[33m',
+      dim: '\u001b[2m',
+      reset: '\u001b[0m',
+    }
   : { red: '', green: '', yellow: '', dim: '', reset: '' }
 
 const fail2 = (message) => {
@@ -271,7 +277,9 @@ const main = async () => {
 
     process.stdout.write(`measure-layout · ${browser.version}\n`)
     process.stdout.write(`  产物 ${distDir}\n`)
-    process.stdout.write(`  safe-area 模拟：${safeAreaSupported ? '已启用（setSafeAreaInsetsOverride）' : '不可用'}\n\n`)
+    process.stdout.write(
+      `  safe-area 模拟：${safeAreaSupported ? '已启用（setSafeAreaInsetsOverride）' : '不可用'}\n\n`
+    )
 
     for (const preset of PRESETS) {
       const row = await measurePreset({ browser, preset, url: server.url, safeAreaSupported })
@@ -314,9 +322,13 @@ const findChrome = (explicit) => {
 
 const startServer = async (distDir) => {
   const port = 8200 + Math.floor(Math.random() * 600)
-  const child = spawn(process.execPath, [join(REPO_ROOT, 'tools', 'serve.mjs'), distDir, String(port)], {
-    stdio: 'ignore',
-  })
+  const child = spawn(
+    process.execPath,
+    [join(REPO_ROOT, 'tools', 'serve.mjs'), distDir, String(port)],
+    {
+      stdio: 'ignore',
+    }
+  )
   const url = `http://127.0.0.1:${port}/`
   for (let i = 0; i < 60; i++) {
     try {
@@ -367,7 +379,8 @@ const startChrome = async (chromePath) => {
         '  手工验一下：chrome --headless --remote-debugging-port=9222 about:blank，然后开 http://127.0.0.1:9222/json/list'
     )
   }
-  const version = (await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).Browser ?? 'Chrome'
+  const version =
+    (await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).Browser ?? 'Chrome'
   const page = targets.find((t) => t.type === 'page')
   const ws = new WebSocket(page.webSocketDebuggerUrl)
   await new Promise((res, rej) => {
@@ -399,7 +412,11 @@ const startChrome = async (chromePath) => {
       ws.send(JSON.stringify({ id, method, params }))
     })
   const evaluate = async (expression) => {
-    const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+    const result = await send('Runtime.evaluate', {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+    })
     if (result.error) throw new Error(`${result.error.message} (${expression.slice(0, 60)}…)`)
     if (result.result?.exceptionDetails) throw new Error(result.result.exceptionDetails.text)
     return result.result?.result?.value
@@ -496,7 +513,11 @@ const measurePreset = async ({ browser, preset, url, safeAreaSupported }) => {
 
   const row = { preset, measured, checks: [], warnings: [] }
   if (!measured || measured.missingFrame) {
-    row.checks.push({ name: 'frame 存在', ok: false, detail: '页面上找不到 .frame-*（整页没渲染出来，白屏征兆）' })
+    row.checks.push({
+      name: 'frame 存在',
+      ok: false,
+      detail: '页面上找不到 .frame-*（整页没渲染出来，白屏征兆）',
+    })
     if (browser.exceptions.length > 0) {
       row.warnings.push(`页面异常：${browser.exceptions[0]}`)
     }
@@ -510,13 +531,33 @@ const measurePreset = async ({ browser, preset, url, safeAreaSupported }) => {
   const leftMargin = Math.round((measured.frame.left + measured.padding.left) * 100) / 100
   const rightMargin = Math.round((vw - measured.frame.right + measured.padding.right) * 100) / 100
   const topPad = Math.round(measured.padding.top * 100) / 100
-  row.values = { viewport: measured.viewport, frameH, leftMargin, rightMargin, topPad, mode: measured.mode, env: measured.env, safeSideVar: measured.safeSideVar }
+  row.values = {
+    viewport: measured.viewport,
+    frameH,
+    leftMargin,
+    rightMargin,
+    topPad,
+    mode: measured.mode,
+    env: measured.env,
+    safeSideVar: measured.safeSideVar,
+  }
 
   row.checks.push({
     name: 'frame 高 = 视口高',
     ok: frameH > 0 && Math.abs(frameH - vh) <= TOLERANCE,
     detail: `frame ${frameH} vs 视口 ${vh}`,
   })
+
+  if (preset.insets.top === 24 || preset.insets.top === 0) {
+    row.checks.push({
+      name: `顶部安全区 ${preset.insets.top}px`,
+      ok: !safeAreaSupported || Math.abs(topPad - preset.insets.top) <= TOLERANCE,
+      skipped: !safeAreaSupported,
+      detail: safeAreaSupported
+        ? `paddingTop ${topPad}px，期望 ${preset.insets.top}px`
+        : '本机 Chrome 无法模拟 safe-area，未验证',
+    })
+  }
 
   if (preset.requireMobile) {
     const isMobile = measured.mode.startsWith('mobile')
@@ -549,7 +590,9 @@ const measurePreset = async ({ browser, preset, url, safeAreaSupported }) => {
     })
     row.checks.push({
       name: landscape ? `镜像：两侧都吃到 ${expected}px` : '竖屏不吃横向安全区（期望 0）',
-      ok: Math.abs(leftMargin - expected) <= TOLERANCE && Math.abs(rightMargin - expected) <= TOLERANCE,
+      ok:
+        Math.abs(leftMargin - expected) <= TOLERANCE &&
+        Math.abs(rightMargin - expected) <= TOLERANCE,
       detail: `期望 ${expected}/${expected}，实测 ${leftMargin}/${rightMargin}`,
     })
   }
@@ -580,10 +623,13 @@ const printRow = (row) => {
       `${padRight(preset.id, 9)} | ${padRight('frame ?', 10)} | ${padRight('缺少 .frame', 23)} | ${padRight('左    ?', 6)} | ${padRight('右    ?', 6)} | ${colors.red}FAIL${colors.reset}\n`
     )
     process.stdout.write(`  ${colors.dim}${preset.note}${colors.reset}\n`)
-    for (const warning of row.warnings) process.stdout.write(`  ${colors.dim}${warning}${colors.reset}\n`)
+    for (const warning of row.warnings)
+      process.stdout.write(`  ${colors.dim}${warning}${colors.reset}\n`)
     return
   }
-  const verdict = row.failed ? `${colors.red}FAIL${colors.reset}` : `${colors.green}OK${colors.reset}`
+  const verdict = row.failed
+    ? `${colors.red}FAIL${colors.reset}`
+    : `${colors.green}OK${colors.reset}`
   const suffix = row.warnings.length > 0 ? ` ${colors.yellow}!${colors.reset}` : ''
   process.stdout.write(
     `${padRight(preset.id, 9)} | ${padRight(`frame ${values.frameH}`, 10)} | ${padRight(values.mode, 23)} | ` +
@@ -612,12 +658,17 @@ const printSummary = (rows, safeAreaSupported) => {
   if (failed.length === 0) {
     process.stdout.write(`${colors.green}全部 ${rows.length} 个尺寸通过${colors.reset}\n`)
   } else {
-    process.stdout.write(`${colors.red}${failed.length}/${rows.length} 个尺寸失败：${failed.map((r) => r.preset.id).join(', ')}${colors.reset}\n`)
+    process.stdout.write(
+      `${colors.red}${failed.length}/${rows.length} 个尺寸失败：${failed.map((r) => r.preset.id).join(', ')}${colors.reset}\n`
+    )
   }
   if (warned.length > 0) process.stdout.write(`  ${warned.length} 个尺寸带警告（!）\n`)
-  if (skipped.length > 0) process.stdout.write(`  ${skipped.length} 条断言被跳过（本机模拟不了 safe-area）\n`)
+  if (skipped.length > 0)
+    process.stdout.write(`  ${skipped.length} 条断言被跳过（本机模拟不了 safe-area）\n`)
   if (!safeAreaSupported) {
-    process.stdout.write(`  ${colors.yellow}这台机器上的左右对称结论不成立，真机验收仍要看手机。${colors.reset}\n`)
+    process.stdout.write(
+      `  ${colors.yellow}这台机器上的左右对称结论不成立，真机验收仍要看手机。${colors.reset}\n`
+    )
   }
 }
 
@@ -652,7 +703,9 @@ const checkBaseline = (file, rows) => {
   try {
     baseline = JSON.parse(readFileSync(file, 'utf8'))
   } catch (error) {
-    process.stdout.write(`${colors.red}基线文件不是合法 JSON：${file}（${error.message}）${colors.reset}\n`)
+    process.stdout.write(
+      `${colors.red}基线文件不是合法 JSON：${file}（${error.message}）${colors.reset}\n`
+    )
     return false
   }
   const expected = new Map((baseline.presets ?? []).map((row) => [row.id, row]))
@@ -676,7 +729,9 @@ const checkBaseline = (file, rows) => {
       const was = base[key]
       if (typeof was !== 'number') continue
       if (Math.abs(now - was) > TOLERANCE) {
-        diffs.push(`${row.preset.id}: ${key} ${was} → ${now}（差 ${Math.round((now - was) * 100) / 100}px）`)
+        diffs.push(
+          `${row.preset.id}: ${key} ${was} → ${now}（差 ${Math.round((now - was) * 100) / 100}px）`
+        )
       }
     }
   }
@@ -684,7 +739,9 @@ const checkBaseline = (file, rows) => {
     diffs.push(`${id}: 基线里有，这次没量（尺寸表改过了？）`)
   }
   if (diffs.length === 0) {
-    process.stdout.write(`${colors.green}与基线一致（容差 ${TOLERANCE}px，基线取自 ${baseline.capturedAt ?? '未知时间'}）${colors.reset}\n`)
+    process.stdout.write(
+      `${colors.green}与基线一致（容差 ${TOLERANCE}px，基线取自 ${baseline.capturedAt ?? '未知时间'}）${colors.reset}\n`
+    )
     return true
   }
   process.stdout.write(`${colors.red}与基线不一致：${diffs.length} 处${colors.reset}\n`)
@@ -695,7 +752,12 @@ const checkBaseline = (file, rows) => {
 try {
   await main()
 } catch (error) {
-  const detail = error instanceof Error ? (process.env.DEBUG ? error.stack ?? error.message : error.message) : String(error)
+  const detail =
+    error instanceof Error
+      ? process.env.DEBUG
+        ? (error.stack ?? error.message)
+        : error.message
+      : String(error)
   process.stderr.write(`measure-layout: 脚本自身出错 —— ${detail}\n`)
   process.stderr.write('  加 DEBUG=1 重跑可以看完整堆栈。\n')
   process.exit(2)

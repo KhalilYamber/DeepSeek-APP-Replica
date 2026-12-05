@@ -48,6 +48,8 @@ const MODELS = {
       effort: { supported_levels: ['low', 'high'], default_level: 'high' },
     },
     { id: 'probe-plain', name: 'Probe Plain', context_window: 32000 },
+    { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro', context_window: 1048576 },
+    { id: 'deepseek-flash', name: 'DeepSeek Flash', context_window: 1048576 },
   ],
 }
 
@@ -368,7 +370,7 @@ try {
     effortButtons.length === 4 && enabled.join(',') === '关闭,低,高,最高',
     JSON.stringify(enabled)
   )
-  check('卡片列出三个模型', (await evaluate(`document.querySelectorAll('[role="dialog"][aria-label="模型"] [role="radio"]').length`)) >= 7)
+  check('卡片列出模型与档位', (await evaluate(`document.querySelectorAll('[role="dialog"][aria-label="模型"] [role="radio"]').length`)) >= 9)
 
   // ---- C. 切到不支持最高档的模型，档位按该模型可用档收窄 ----
   check('切到 Probe Text', await evaluate(clickDialogButton('Probe Text')))
@@ -587,6 +589,28 @@ try {
   check('续写真的发了请求', Boolean(continued))
   check('续写保留思考（thinking.type 为 enabled）', continued?.thinking?.type === 'enabled', JSON.stringify(continued?.thinking))
   check('续写档位按旧开关还原成「高」', continued?.output_config?.effort === 'high', JSON.stringify(continued?.output_config))
+
+  // ---- L. 同一会话切换 pro / flash，直接抓请求体比较扩展字段 ----
+  await openPicker()
+  check('切到 pro', await evaluate(clickDialogButton('DeepSeek V4 Pro')))
+  await closePicker()
+  const beforePro = requests.length
+  await sendMessage('探针：pro 普通请求')
+  await sleep(800)
+  const pro = requests.length > beforePro ? requests.at(-1) : undefined
+  check('pro 请求确实发出', pro?.model === 'deepseek-v4-pro', pro?.model)
+  check('pro 不带 tools、title、safety_check', pro && !('tools' in pro) && !('title' in pro) && !('safety_check' in pro), JSON.stringify({ tools: pro?.tools, title: pro?.title, safety_check: pro?.safety_check }))
+
+  await openPicker()
+  check('切回 flash', await evaluate(clickDialogButton('DeepSeek Flash')))
+  await closePicker()
+  await toggleSearch()
+  const beforeFlash = requests.length
+  await sendMessage('探针：flash 扩展请求')
+  await sleep(800)
+  const flash = requests.length > beforeFlash ? requests.at(-1) : undefined
+  check('flash 请求确实发出', flash?.model === 'deepseek-flash', flash?.model)
+  check('flash 保留搜索、读链接与安全审核', flash?.tools?.some((tool) => tool.name === 'deepseek_web_search') && flash?.tools?.some((tool) => tool.name === 'deepseek_read_url') && flash?.safety_check?.level === 'high', JSON.stringify({ tools: flash?.tools, safety_check: flash?.safety_check }))
 
   const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
   await writeFile(SHOT, Buffer.from(shot.result.data, 'base64'))

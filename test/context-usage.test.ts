@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { MessageUsage } from '../src/services/api/types.ts'
-import type { Session } from '../src/services/chat/types.ts'
+import type { Message } from '../src/services/chat/types.ts'
 import {
+  budgetModelId,
   formatTokens,
-  latestUsage,
+  latestUsageReply,
   mergeUsage,
   percentOf,
   usedTokens,
@@ -48,12 +49,14 @@ test('已用 = 输入 + 缓存读写 + 输出', () => {
   )
 })
 
-test('百分比：clamp 到 100，没有上限返回 null', () => {
-  assert.equal(percentOf(50, 100), 50)
-  assert.equal(percentOf(200, 100), 100)
-  assert.equal(percentOf(50, null), null)
-  assert.equal(percentOf(50, 0), null)
-  assert.equal(percentOf(50, undefined), null)
+test('百分比按下一请求输入预算算：80、90、100，超限夹到 100', () => {
+  assert.equal(percentOf(720, 1000, 100), 80)
+  assert.equal(percentOf(810, 1000, 100), 90)
+  assert.equal(percentOf(900, 1000, 100), 100)
+  assert.equal(percentOf(961747, 1048576, 87540), 100)
+  assert.equal(percentOf(50, null, 10), null)
+  assert.equal(percentOf(50, 100, null), null)
+  assert.equal(percentOf(50, 100, 100), null)
 })
 
 test('token 格式化：千、百万', () => {
@@ -62,19 +65,23 @@ test('token 格式化：千、百万', () => {
   assert.equal(formatTokens(1048576), '1.0M')
 })
 
-test('取最后一条带用量的回复', () => {
-  const session = {
-    messages: [
-      { role: 'user' },
-      { role: 'assistant', usage: usage({ input_tokens: 1 }) },
-      { role: 'assistant' },
-    ],
-  } as unknown as Session
-  assert.equal(latestUsage(session)?.input_tokens, 1)
+test('只在可见路径里取最后一条带用量的回复', () => {
+  const visible = [
+    { role: 'assistant', usage: usage({ input_tokens: 1 }) },
+    { role: 'assistant' },
+  ] as unknown as Message[]
+  assert.equal(latestUsageReply(visible)?.usage?.input_tokens, 1)
+  const hidden = { role: 'assistant', usage: usage({ input_tokens: 999 }) } as Message
+  assert.equal(latestUsageReply([...visible, hidden])?.usage?.input_tokens, 999)
+  assert.equal(latestUsageReply(visible)?.usage?.input_tokens, 1)
 })
 
 test('没有会话或没有用量时返回 undefined', () => {
-  assert.equal(latestUsage(undefined), undefined)
-  const empty = { messages: [{ role: 'user' }] } as unknown as Session
-  assert.equal(latestUsage(empty), undefined)
+  assert.equal(latestUsageReply([]), undefined)
+  assert.equal(latestUsageReply([{ role: 'user' }] as unknown as Message[]), undefined)
+})
+
+test('续写使用旧回复的模型，普通请求使用当前选择', () => {
+  assert.equal(budgetModelId('deepseek-flash', { status: 'stopped', prefix: true, model: 'deepseek-v4-pro' }), 'deepseek-v4-pro')
+  assert.equal(budgetModelId('deepseek-flash', { status: 'done', prefix: true, model: 'deepseek-v4-pro' }), 'deepseek-flash')
 })

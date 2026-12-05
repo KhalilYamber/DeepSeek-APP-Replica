@@ -1,4 +1,5 @@
 import type { EffortLevel, EffortMode, ModelInfo, SessionPrefs } from './types.js'
+import type { CreateMessageRequest } from '../api/types.js'
 
 /** 存的档位是不是四档之一；localStorage 里的旧值用它把关 */
 export const isEffortMode = (value: unknown): value is EffortMode =>
@@ -127,6 +128,31 @@ export const parseModelsResponse = (json: unknown): ModelInfo[] => {
     models.push(model)
   }
   return models
+}
+
+/** 当前 Messages API 中已确认使用应用扩展字段的模型。未知模型保守地只发普通对话。 */
+export const supportsExtendedMode = (model: string): boolean => model === 'deepseek-flash'
+
+/** 扩展字段必须成组发送；普通对话不带空 tools，也不触发安全审核或自动标题模式。 */
+export const extendedRequestFields = (
+  model: string,
+  search: boolean,
+  title: boolean
+): Partial<Pick<CreateMessageRequest, 'tools' | 'safety_check' | 'title'>> => {
+  if (!supportsExtendedMode(model)) {
+    return {}
+  }
+  const tools: NonNullable<CreateMessageRequest['tools']> = [
+    { type: 'deepseek_read_url', name: 'deepseek_read_url' },
+  ]
+  if (search) {
+    tools.push({ type: 'deepseek_web_search', name: 'deepseek_web_search' })
+  }
+  return {
+    tools,
+    safety_check: { level: 'high' },
+    ...(title ? { title: { enabled: true } } : {}),
+  }
 }
 
 /** 模型支持的档位；没有 effort 信息时为空数组（界面上只留「关闭」） */

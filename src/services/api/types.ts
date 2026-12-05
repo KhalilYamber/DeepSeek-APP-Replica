@@ -182,8 +182,8 @@ export type CreateMessageRequest = {
   thinking: { type: 'enabled' | 'disabled' }
   /** 思考档位；关闭思考时不传，发送前按模型能力再夹一次 */
   output_config?: { effort: EffortLevel }
-  tools: (DeepseekWebSearchTool | DeepseekReadUrlTool)[]
-  safety_check: { level: 'high' }
+  tools?: (DeepseekWebSearchTool | DeepseekReadUrlTool)[]
+  safety_check?: { level: 'high' }
   title?: { enabled: boolean }
 }
 

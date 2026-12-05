@@ -6,12 +6,35 @@ import {
   clampEffort,
   effortChipActive,
   effectivePrefs,
+  extendedRequestFields,
   migrateEffort,
   normalizeLevel,
   parseModelsResponse,
   pickEffortLevels,
   resolveEffortOnModelSwitch,
+  supportsExtendedMode,
 } from '../src/services/models/parse.ts'
+
+test('扩展模式：只有已知 flash 带工具、审核和自动标题，pro 与未知模型均为普通请求', () => {
+  for (const model of ['deepseek-v4-pro', 'other-model', '', 'flash', 'deepseek-flash-v2']) {
+    for (const search of [false, true]) {
+      assert.equal(supportsExtendedMode(model), false)
+      assert.deepEqual(extendedRequestFields(model, search, true), {})
+    }
+  }
+  assert.deepEqual(extendedRequestFields('deepseek-flash', false, false), {
+    tools: [{ type: 'deepseek_read_url', name: 'deepseek_read_url' }],
+    safety_check: { level: 'high' },
+  })
+  assert.deepEqual(extendedRequestFields('deepseek-flash', true, true), {
+    tools: [
+      { type: 'deepseek_read_url', name: 'deepseek_read_url' },
+      { type: 'deepseek_web_search', name: 'deepseek_web_search' },
+    ],
+    safety_check: { level: 'high' },
+    title: { enabled: true },
+  })
+})
 
 test('normalizeLevel：关闭类写法统一归到 off', () => {
   // 漏一种写法，用户存过的旧档位就会被当成「认不出」，界面上直接掉回默认档

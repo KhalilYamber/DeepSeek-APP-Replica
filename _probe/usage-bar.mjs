@@ -110,7 +110,7 @@ const USAGE = {
 }
 const ANSWER = '这是一条带用量记录的回答。'
 
-const seed = (id, title, answer, usage) => `new Promise(function (resolve, reject) {
+const seed = (id, title, answer, usage, error = null) => `new Promise(function (resolve, reject) {
   var req = indexedDB.open('chat-demo')
   req.onerror = function () { reject(req.error) }
   req.onsuccess = function () {
@@ -131,9 +131,10 @@ const seed = (id, title, answer, usage) => `new Promise(function (resolve, rejec
           model: 'deepseek-flash',
           thinking: false,
           prefix: true,
-          status: 'done',
+          status: ${JSON.stringify(error ? 'error' : 'done')},
           blocks: [{ type: 'text', text: ${JSON.stringify(answer)} }],
-          usage: ${JSON.stringify(usage)}
+          usage: ${JSON.stringify(usage)},
+          error: ${JSON.stringify(error)}
         }
       ]
     })
@@ -154,21 +155,18 @@ const openDrawer = `(function () {
 })()`
 
 const clickSession = async (title) => {
-  const spot = await evaluate(`(function () {
+  return evaluate(`(function () {
     var nodes = document.querySelectorAll('div')
     for (var i = 0; i < nodes.length; i++) {
-      if ((nodes[i].textContent || '').trim() === ${JSON.stringify(title)}) {
+      if (nodes[i].childElementCount === 0 && (nodes[i].textContent || '').trim() === ${JSON.stringify(title)}) {
         var rect = nodes[i].getBoundingClientRect()
-        if (rect.width < 10 || rect.height < 10 || rect.x < 0) continue
-        return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) }
+        if (rect.width < 10 || rect.height < 10 || rect.x < 0 || rect.x >= innerWidth) continue
+        nodes[i].click()
+        return true
       }
     }
-    return null
+    return false
   })()`)
-  if (!spot) return false
-  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: spot.x, y: spot.y, button: 'left', clickCount: 1 })
-  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: spot.x, y: spot.y, button: 'left', clickCount: 1 })
-  return true
 }
 
 try {
@@ -187,7 +185,7 @@ try {
   // 不填 Key：余额位应显示 --；上下文上限来自模型清单缓存（2026-12-02 起状态栏读同一份清单）
   await evaluate(`localStorage.setItem('chat-demo:model-list', JSON.stringify({
     keyId: null, at: Date.now(), models: [
-      { id: 'deepseek-flash', name: 'DeepSeek Flash', contextWindow: 128000 }
+      { id: 'deepseek-flash', name: 'DeepSeek Flash', contextWindow: 128000, maxOutputTokens: 1000 }
     ]
   }))`)
   await evaluate(`(function () {
@@ -226,6 +224,47 @@ try {
   })()`)
   await sleep(400)
   check('点圆环提示先填 API Key', await evaluate(bodyHas('先在设置里填 API Key')))
+
+  // 同一预算依次覆盖 90% 与 100%；超限后的错误气泡仍要说明四个数。
+  check('种入 90% 用量', (await evaluate(seed('probe-u2', '预算九成', '九成回答', { ...USAGE, input_tokens: 113300 }))) === true)
+  check('种入超限用量', (await evaluate(seed('probe-u3', '预算超限', '超限回答', { ...USAGE, input_tokens: 129000 }))) === true)
+  const contextError = "This model's maximum context length is 1,048,576 tokens. However, you requested 1,049,287 tokens (961,747 in the messages, 87,540 in the completion)."
+  check('种入上下文错误', (await evaluate(seed('probe-u4', '上下文错误', '', null, { kind: 'http', status: 400, message: contextError }))) === true)
+  check('种入 EOF 错误', (await evaluate(seed('probe-u5', '请求 EOF', '', null, { kind: 'http', status: 400, message: 'Failed to parse the request body as JSON: EOF while parsing a value at line 1 column 0' }))) === true)
+  check('种入其他 400', (await evaluate(seed('probe-u6', '其他错误', '', null, { kind: 'http', status: 400, message: 'Invalid attachment purpose' }))) === true)
+
+  await send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/` })
+  await waitFor(`document.getElementById('root') && document.getElementById('root').children.length > 0`)
+  await sleep(500)
+  const openSeeded = async (title) => {
+    await evaluate(openDrawer)
+    await waitFor(bodyHas(title))
+    return clickSession(title)
+  }
+  check('点开 90% 会话', await openSeeded('预算九成'))
+  check('九成回答已显示', (await waitFor(bodyHas('九成回答'), 3000)) >= 0)
+  const ninetyText = await evaluate(`(document.querySelector('[data-role="usage-percent"]') || {}).textContent`)
+  check('读数到 90%', ninetyText === '90%', ninetyText)
+  check('点开超限会话', await openSeeded('预算超限'))
+  check('超限回答已显示', (await waitFor(bodyHas('超限回答'), 3000)) >= 0)
+  const hundredText = await evaluate(`(document.querySelector('[data-role="usage-percent"]') || {}).textContent`)
+  check('读数到 100%', hundredText === '100%', hundredText)
+  check('点开上下文错误', await openSeeded('上下文错误'))
+  check('上下文错误人话已显示', (await waitFor(bodyHas('历史已用'), 3000)) >= 0)
+  const contextText = await evaluate('document.body.textContent')
+  check('超限气泡写明四个数并给新开动作', ['961,747', '87,540', '1,048,576', '711', '开启新对话'].every((item) => contextText.includes(item)) && !contextText.includes('maximum context length'), contextText.slice(-220))
+  const errorPercent = await evaluate(`(document.querySelector('[data-role="usage-percent"]') || {}).textContent`)
+  check('错误后用量显示 100%', errorPercent === '100%', errorPercent)
+  await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+  check('截图前关闭设置弹窗，错误气泡可见', (await waitFor(`document.querySelector('[role="dialog"]') === null`, 3000)) >= 0)
+  const contextShot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
+  await writeFile(join(REPO, 'screenshots', 'usage-context-error.png'), Buffer.from(contextShot.result.data, 'base64'))
+  check('点开 EOF 错误', await openSeeded('请求 EOF'))
+  check('EOF 有人话且不责怪用户', (await waitFor(bodyHas('请求未完整送达服务器'), 3000)) >= 0)
+  const eofShot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
+  await writeFile(join(REPO, 'screenshots', 'usage-eof-error.png'), Buffer.from(eofShot.result.data, 'base64'))
+  check('点开其他 400', await openSeeded('其他错误'))
+  check('其他 400 保留原文', (await waitFor(bodyHas('Invalid attachment purpose'), 3000)) >= 0)
 
   // ---- 阶段 2：网络挂起时，加载态必须收敛，不能永远停在 … ----
   await evaluate(`localStorage.setItem('chat-demo:api-key', 'sk-probe-not-real')`)

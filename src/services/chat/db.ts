@@ -94,16 +94,24 @@ export const loadSession = async (id: string): Promise<Session | undefined> =>
  * 用游标逐条读，不 `getAll`——消息全在会话对象里，一次读进内存会白白吃下几十 MB。
  * 代价是要扫完才能给出正确的排序（按最近更新），所以没有中途截断。
  */
-export const searchSessions = async (query: string, limit = 40): Promise<SearchHit[]> => {
+let searchQueue: Promise<void> = Promise.resolve()
+
+const scanSessions = async (query: string, limit: number, signal?: AbortSignal): Promise<SearchHit[]> => {
+  if (signal?.aborted) {return []}
   const tx = (await getDB()).transaction('sessions', 'readonly')
   const hits: SearchHit[] = []
   for (let cursor = await tx.store.openCursor(); cursor; cursor = await cursor.continue()) {
-    const hit = findInSession(cursor.value, query)
-    if (hit) {
-      hits.push(hit)
-    }
+    if (signal?.aborted) {return []}
+    hits.push(...findInSession(cursor.value, query))
   }
   return sortHits(hits, limit)
+}
+
+/** 搜索串行执行；输入变化时旧扫描尽快停下，避免五次停顿输入同时扫库。 */
+export const searchSessions = (query: string, limit = 40, signal?: AbortSignal): Promise<SearchHit[]> => {
+  const task = searchQueue.then(() => scanSessions(query, limit, signal))
+  searchQueue = task.then(() => undefined, () => undefined)
+  return task
 }
 
 export const saveSession = async (session: Session, files: StoredFile[] = []): Promise<void> => {

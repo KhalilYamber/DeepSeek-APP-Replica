@@ -105,12 +105,12 @@ try {
   await send('Page.enable')
   await send('Runtime.enable')
   await send('Emulation.setDeviceMetricsOverride', {
-    width: 390,
-    height: 844,
-    deviceScaleFactor: 2,
+    width: 360,
+    height: 800,
+    deviceScaleFactor: 3,
     mobile: true,
-    screenWidth: 390,
-    screenHeight: 844,
+    screenWidth: 360,
+    screenHeight: 800,
   })
   await send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/` })
   const mounted = await waitFor(`document.getElementById('root') && document.getElementById('root').children.length > 0`)
@@ -170,12 +170,27 @@ try {
       var db = req.result
       var now = Date.now()
       var tx = db.transaction(['sessions', 'sessionSummaries'], 'readwrite')
+      var fillers = []
+      for (var f = 0; f < 220; f++) {
+        fillers.push({
+          id: 'f' + f, role: 'user', content: '无关消息 ' + f, files: [],
+          createdAt: now - 1900 + f, parentId: f === 0 ? 'a2' : 'f' + (f - 1),
+          selectedChildId: f < 219 ? 'f' + (f + 1) : undefined
+        })
+      }
       tx.objectStore('sessions').put({
         id: 'probe-search-1',
         title: '物理化学期中复习',
         createdAt: now,
         updatedAt: now,
-        messages: []
+        rootMessageId: 'u1',
+        messages: [
+          { id: 'u1', role: 'user', content: '物理化学第一处', files: [], createdAt: now - 5000, parentId: null, selectedChildId: 'a1' },
+          { id: 'a1', role: 'assistant', model: 'deepseek-flash', prefix: true, status: 'done', createdAt: now - 4000, parentId: 'u1', selectedChildId: 'u2', blocks: [{ type: 'text', text: 'x'.repeat(12000) + '物理化学' + 'x'.repeat(19000) }] },
+          { id: 'u2', role: 'user', content: '后续问题', files: [], createdAt: now - 3000, parentId: 'a1', selectedChildId: 'a2' },
+          { id: 'a2', role: 'assistant', model: 'deepseek-flash', prefix: true, status: 'done', createdAt: now - 2000, parentId: 'u2', selectedChildId: 'f0', blocks: [{ type: 'text', text: '第二处物理化学' }] },
+          { id: 'a-hidden', role: 'assistant', model: 'deepseek-flash', prefix: true, status: 'done', createdAt: now - 1000, parentId: 'u1', blocks: [{ type: 'text', text: '隐藏分支物理化学' }] }
+        ].concat(fillers)
       })
       tx.objectStore('sessionSummaries').put({
         id: 'probe-search-1',
@@ -207,15 +222,19 @@ try {
     setter.call(input, '物理化学')
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })()`)
-  const hit = await waitFor(`document.querySelector('[class*="searchResult"]')`)
+  const hit = await waitFor(`document.querySelector('button[class*="searchResult"]')`)
   const hitText = await evaluate(
-    `(document.querySelector('[class*="searchResult"]') || { textContent: '' }).textContent`
+    `(document.querySelector('[class*="searchGroup"]') || { textContent: '' }).textContent`
   )
   check('搜到那条会话', hit >= 0, hitText.trim().slice(0, 20))
+  check('同会话五处命中可见', await evaluate(`document.querySelectorAll('button[class*="searchResult"]').length === 5 && document.body.textContent.includes('5 处命中')`))
+  check('长消息深处与隐藏分支都有标注', await evaluate(`document.body.textContent.includes('需展开消息') && document.body.textContent.includes('其他分支')`))
+  const multiShot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
+  await writeFile(join(REPO, 'screenshots', 'sider-search-multi.png'), Buffer.from(multiShot.result.data, 'base64'))
 
   // 点结果：应切到该会话，且抽屉自己收起
   await evaluate(`(function () {
-    var node = document.querySelector('[class*="searchResult"]')
+    var node = document.querySelector('button[class*="searchResult"]')
     if (node) node.click()
     return !!node
   })()`)
@@ -226,6 +245,32 @@ try {
   )
   check('点结果后抽屉收起', drawerGone >= 0, `${drawerGone}ms`)
   check('主区域切到了那条会话', titleShown)
+
+  const reopenSearch = async () => {
+    await evaluate(`(function () { var btn = document.querySelector('button[aria-label="打开边栏"]'); if (btn) btn.click() })()`)
+    await waitFor(`document.querySelector('input[aria-label="搜索历史对话"]')`)
+    await evaluate(`(function () {
+      var input = document.querySelector('input[aria-label="搜索历史对话"]')
+      var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+      setter.call(input, '物理化学')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })()`)
+    await waitFor(`document.querySelector('button[data-message-id="a-hidden"]')`)
+  }
+  await reopenSearch()
+  await evaluate(`document.querySelector('button[data-message-id="a-hidden"]').click()`)
+  check('隐藏分支点击后正文可见', (await waitFor(`document.body.textContent.includes('隐藏分支物理化学')`)) >= 0)
+  check('隐藏分支目标消息高亮', await evaluate(`!!document.querySelector('[data-search-message-id="a-hidden"][class*="searchHighlight"]')`))
+
+  await reopenSearch()
+  await evaluate(`document.querySelector('button[data-message-id="a2"]').click()`)
+  check('第二处命中点击后正文可见', (await waitFor(`document.body.textContent.includes('第二处物理化学')`)) >= 0)
+  check('第二处目标消息高亮', await evaluate(`!!document.querySelector('[data-search-message-id="a2"][class*="searchHighlight"]')`))
+  check('长会话窗口化后仍定位早期命中', await evaluate(`Number(document.querySelector('[data-total-messages]').getAttribute('data-total-messages')) > 200 && document.querySelectorAll('[data-search-message-id]').length <= 32`))
+
+  await reopenSearch()
+  await evaluate(`document.querySelector('button[data-message-id="a1"]').click()`)
+  check('长消息目标可定位并高亮', (await waitFor(`document.querySelector('[data-search-message-id="a1"][class*="searchHighlight"]')`)) >= 0)
 
   const shot2 = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
   await writeFile(join(REPO, 'screenshots', 'sider-search-tap.png'), Buffer.from(shot2.result.data, 'base64'))

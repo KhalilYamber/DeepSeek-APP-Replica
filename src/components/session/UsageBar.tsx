@@ -3,6 +3,8 @@ import clsx from 'clsx'
 import { useTranslate } from '../../i18n/index.js'
 import { useSettings } from '../../services/settings.js'
 import type { Session } from '../../services/chat/types.js'
+import { getVisibleMessages } from '../../services/chat/branches.js'
+import { parseContextLimitError } from '../../services/chat/contextError.js'
 import { ensureModels, useModels } from '../../services/models/store.js'
 import {
   fetchBalance,
@@ -11,8 +13,9 @@ import {
   type UserBalance,
 } from '../../services/balance.js'
 import {
+  budgetModelId,
   formatTokens,
-  latestUsage,
+  latestUsageReply,
   percentOf,
   usedTokens,
 } from '../../services/contextUsage.js'
@@ -33,15 +36,28 @@ export const UsageBar = memo(function UsageBar({ session }: { session?: Session 
   const apiKey = useSettings((state) => state.apiKey)
   const settingModel = useSettings((state) => state.model)
   // 会话级覆盖优先：同一份设置在多个会话里共用，模型却可以各自不同
-  const modelId = session?.prefs?.model ?? settingModel
+  const visible = session ? getVisibleMessages(session) : []
+  const usageReply = latestUsageReply(visible)
+  const last = visible[visible.length - 1]
+  const contextError =
+    last?.role === 'assistant' && last.status === 'error' && last.error?.status === 400
+      ? parseContextLimitError(last.error.message)
+      : null
+  const selectedModel = session?.prefs?.model ?? settingModel
+  // 续写旧回答会沿用该回答的模型；状态栏按同一个模型算预算。
+  const modelId = budgetModelId(selectedModel, last?.role === 'assistant' ? last : undefined)
   // 直接按订阅到的清单算：刷新回来后这里跟着重算，不走 getState 读旧值
   const models = useModels((state) => state.models)
   const modelsStatus = useModels((state) => state.status)
-  const limit = models.find((item) => item.id === modelId)?.contextWindow ?? null
+  const model = models.find((item) => item.id === modelId)
+  const limit = contextError?.limit ?? model?.contextWindow ?? null
+  const reserved = contextError?.reserved ?? model?.maxOutputTokens ?? null
   // 有 Key 但上限还没到手时算「未定」，避免先闪一下 `--`；
   // idle 是首次渲染还没触发拉取的那一帧，也算在路上
   const limitLoading =
-    limit === null && apiKey !== null && (modelsStatus === 'idle' || modelsStatus === 'loading')
+    (limit === null || reserved === null) &&
+    apiKey !== null &&
+    (modelsStatus === 'idle' || modelsStatus === 'loading')
   const [balance, setBalance] = useState<UserBalance | null>(null)
   const [loading, setLoading] = useState(false)
   const lastFetch = useRef(0)
@@ -100,16 +116,24 @@ export const UsageBar = memo(function UsageBar({ session }: { session?: Session 
     ensureModels(apiKey)
   }, [apiKey])
 
-  const usage = latestUsage(session)
-  const used = usage ? usedTokens(usage) : 0
-  const percent = usage && limit ? percentOf(used, limit) : null
+  const usage = usageReply?.usage
+  const used = contextError?.history ?? (usage ? usedTokens(usage) : 0)
+  const percent = contextError ? 100 : usage ? percentOf(used, limit, reserved) : null
   const info = pickBalance(balance)
   const low = balance !== null && !balance.is_available
 
   const balanceText = !apiKey ? '--' : loading ? '…' : info ? formatMoney(info) : '--'
   // 没有用量时不谈百分比；有用量但上限还在路上，显示 …；拿不到才 --
-  const percentText = !usage ? '--' : limitLoading ? '…' : percent === null ? '--' : `${percent}%`
-  const tone = percent !== null && percent > 80 ? styles.danger : percent !== null && percent >= 50 ? styles.warn : undefined
+  const percentText = contextError
+    ? '100%'
+    : !usage
+      ? '--'
+      : limitLoading
+        ? '…'
+        : percent === null
+          ? t('usageBudgetUnknown')
+          : `${percent}%`
+  const tone = percent !== null && percent >= 90 ? styles.danger : percent !== null && percent >= 80 ? styles.warn : undefined
 
   const onBalanceClick = () => {
     if (!apiKey) {
@@ -124,13 +148,19 @@ export const UsageBar = memo(function UsageBar({ session }: { session?: Session 
       showToast({ key: 'usageSetKeyFirst' })
       return
     }
-    if (percent === null || !limit) {
-      showToast({ key: 'usageContextEmpty' })
+    if (percent === null || !limit || !reserved) {
+      showToast({ key: usage ? 'usageBudgetUnknown' : 'usageContextEmpty' })
       return
     }
     showToast({
       key: 'usageContextTip',
-      params: { percent, used: formatTokens(used), limit: formatTokens(limit) },
+      params: {
+        percent,
+        used: formatTokens(used),
+        reserved: formatTokens(reserved),
+        limit: formatTokens(limit),
+        budget: formatTokens(limit - reserved),
+      },
     })
   }
 

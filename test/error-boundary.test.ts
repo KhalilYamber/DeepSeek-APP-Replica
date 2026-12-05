@@ -13,9 +13,11 @@ test('最外层挂了错误边界：整树崩掉时不会全白', () => {
 
 test('会话区与单条消息各自有边界：一条消息坏掉不拖累整屏', () => {
   assert.match(read('app/App.tsx'), /<ErrorBoundary scope="content">/)
+  const list = read('components/messages/MessageList.tsx')
+  assert.match(list, /<MessageRow\s+key=\{message\.id\}/)
   assert.match(
-    read('components/messages/MessageList.tsx'),
-    /<ErrorBoundary key=\{message\.id\} scope="message" compact>/
+    list,
+    /data-search-message-id=\{message\.id\}[\s\S]*?<ErrorBoundary scope="message" compact>/
   )
 })
 

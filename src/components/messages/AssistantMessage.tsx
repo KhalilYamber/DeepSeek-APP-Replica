@@ -8,7 +8,7 @@ import {
 } from '../base/icons.js'
 import { describeReply } from '../../services/chat/describe.js'
 import { canContinueReply } from '../../services/chat/reply.js'
-import { continueReply, regenerateReply } from '../../services/chat/store.js'
+import { continueReply, newChat, regenerateReply } from '../../services/chat/store.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import type { AssistantMessage as AssistantMessageType } from '../../services/chat/types.js'
 import { openSettings } from '../settings/settingsDialogState.js'
@@ -186,6 +186,14 @@ export const AssistantMessage = memo(function AssistantMessage({
                   >
                     {t('topUp')}
                   </a>
+                </>
+              ) : null}
+              {notice.action === 'newChat' ? (
+                <>
+                  {' '}
+                  <button type="button" className={styles.noticeAction} onClick={() => newChat()}>
+                    {t('newChat')}
+                  </button>
                 </>
               ) : null}
             </span>

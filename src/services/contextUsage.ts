@@ -1,5 +1,5 @@
 import type { MessageUsage } from './api/types.js'
-import type { Session } from './chat/types.js'
+import type { AssistantMessage, Message } from './chat/types.js'
 
 /**
  * 两段用量合并：`input_tokens` 在 message_start 里给，`output_tokens` 在 message_delta 里给。
@@ -31,12 +31,16 @@ export const usedTokens = (usage: MessageUsage): number =>
   usage.cache_read_input_tokens +
   usage.output_tokens
 
-/** 占模型的上下文窗口的百分比；没有上限时返回 null，调用方显示 `--` */
-export const percentOf = (used: number, limit: number | null | undefined): number | null => {
-  if (!limit || limit <= 0) {
+/** 下一请求的输入预算 = 窗口减去预留输出；缺任何一项就不能给出百分比。 */
+export const percentOf = (
+  used: number,
+  limit: number | null | undefined,
+  reserved: number | null | undefined
+): number | null => {
+  if (!limit || !reserved || limit <= reserved || used < 0) {
     return null
   }
-  return Math.min(100, Math.round((used / limit) * 100))
+  return Math.min(100, Math.round((used / (limit - reserved)) * 100))
 }
 
 export const formatTokens = (tokens: number): string => {
@@ -49,16 +53,20 @@ export const formatTokens = (tokens: number): string => {
   return String(tokens)
 }
 
-/** 最近一条带用量的回复；升级前的老消息没有用量，返回 undefined */
-export const latestUsage = (session: Session | undefined): MessageUsage | undefined => {
-  if (!session) {
-    return undefined
-  }
-  for (let index = session.messages.length - 1; index >= 0; index--) {
-    const message = session.messages[index]
+/** 调用方传当前可见路径；隐藏分支的 usage 不参与读数。 */
+export const latestUsageReply = (messages: readonly Message[]): AssistantMessage | undefined => {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]
     if (message.role === 'assistant' && message.usage) {
-      return message.usage
+      return message
     }
   }
   return undefined
 }
+
+/** 续写沿用旧回复模型；普通新消息按当前选择。 */
+export const budgetModelId = (
+  selected: string,
+  reply: Pick<AssistantMessage, 'status' | 'prefix' | 'model'> | undefined
+): string =>
+  reply?.status === 'stopped' && reply.prefix && reply.model ? reply.model : selected

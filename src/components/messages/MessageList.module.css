@@ -12,7 +12,9 @@
   display: contents;
 }
 
-@media not all and (min-width: 768px), (max-height: 519px), (min-aspect-ratio: 1/1) and (max-height: 699px) {
+@media not all and (min-width: 768px),
+  (max-height: 519px),
+  (min-aspect-ratio: 1/1) and (max-height: 699px) {
   .container {
     overflow: hidden;
     scrollbar-gutter: auto;
@@ -36,6 +38,33 @@
   padding-bottom: 24px;
 }
 
+.searchHighlight {
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 2px var(--dsw-alias-brand-primary);
+}
+
+.messagePlaceholder {
+  overflow: hidden;
+  color: var(--dsw-alias-text-secondary);
+  font-size: 14px;
+  line-height: 22px;
+  padding: 24px 0;
+  box-sizing: border-box;
+}
+
+.messagePlaceholder > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.topSpacer,
+.bottomSpacer {
+  width: 100%;
+  flex: none;
+}
+
 /* 长会话（>200 条）：屏幕外的消息跳过渲染与布局。
    两层 @supports 是故意的——只有同时支持 content-visibility 和 contain-intrinsic-size: auto
    才启用；否则没有「量过一次就记住」的机制，未渲染的消息会按 0 高算，滚动位置会跳。 */
@@ -44,6 +73,12 @@
     .longColumn > * {
       content-visibility: auto;
       contain-intrinsic-size: auto 320px;
+    }
+
+    .longColumn > .topSpacer,
+    .longColumn > .bottomSpacer {
+      content-visibility: visible;
+      contain-intrinsic-size: none;
     }
   }
 }

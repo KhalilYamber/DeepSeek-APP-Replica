@@ -5,7 +5,9 @@ import {
   flattenText,
   makeSnippet,
   messageText,
+  normalizeQuery,
   searchAllSessions,
+  selectPathToMessage,
   sortHits,
 } from '../src/services/chat/search.ts'
 import type { AssistantMessage, Session, UserMessage } from '../src/services/chat/types.ts'
@@ -77,7 +79,7 @@ test('makeSnippet 在压过空白之后才定位，跨换行的命中也能搜�
   assert.equal(snippet?.match, '历史搜索')
 })
 
-test('findInSession 正文命中取最新一条，标题命中但正文没有时片段为 null', () => {
+test('findInSession 返回同会话多处消息命中及完整计数', () => {
   const body = findInSession(
     session('s1', '无关标题', [
       userMessage('m1', '旧的问题里提到头像'),
@@ -85,13 +87,45 @@ test('findInSession 正文命中取最新一条，标题命中但正文没有时
     ]),
     '头像'
   )
-  assert.equal(body?.sessionId, 's1')
-  assert.equal(body?.snippet?.before, '新的回答里也提到')
+  assert.deepEqual(body.map((hit) => hit.messageId), ['m2', 'm1'])
+  assert.equal(body[0].sessionId, 's1')
+  assert.equal(body[0].count, 2)
+  assert.equal(body[0].snippet?.before, '新的回答里也提到')
 
   const titleOnly = findInSession(session('s2', '头像怎么设', [userMessage('m1', '没有关键词')]), '头像')
-  assert.equal(titleOnly?.snippet, null)
+  assert.equal(titleOnly[0].snippet, null)
+  assert.equal(titleOnly[0].messageId, null)
 
-  assert.equal(findInSession(session('s3', '无关', [userMessage('m1', '无关')]), '头像'), null)
+  assert.deepEqual(findInSession(session('s3', '无关', [userMessage('m1', '无关')]), '头像'), [])
+})
+
+test('查询归一与附件名、超长消息深处命中', () => {
+  assert.equal(normalizeQuery('  ＡＢＣ\n  头像  '), 'abc 头像')
+  assert.equal(makeSnippet('abc\n   头像', 'ＡＢＣ 头像')?.match, 'abc 头像')
+  assert.equal(makeSnippet('前缀 ＡＢＣ 尾缀', 'abc')?.match, 'ABC')
+  assert.equal(makeSnippet('A\nB', 'ab'), null)
+  const file = { id: 'f', serverId: null, name: '期末讲义.pdf', size: 1, isImage: false, mimeType: 'application/pdf' }
+  assert.equal(findInSession(session('s', '', [{ ...userMessage('u', ''), files: [file] }]), '期末讲义')[0].messageId, 'u')
+  const long = findInSession(session('long', '', [assistantMessage('a', 'x'.repeat(12000) + '关键词' + 'x'.repeat(20000))]), '关键词')
+  assert.equal(long[0].messageId, 'a')
+  assert.equal(long[0].needsExpand, true)
+})
+
+test('隐藏分支也返回，并能选择通向命中消息的整条路径', () => {
+  const branched: Session = {
+    ...session('branch', '', [userMessage('root', '起点'), userMessage('old', '旧'), userMessage('new', '隐藏关键词')]),
+    rootMessageId: 'root',
+  }
+  branched.messages[0].parentId = null
+  branched.messages[0].selectedChildId = 'old'
+  branched.messages[1].parentId = 'root'
+  branched.messages[2].parentId = 'root'
+  const hit = findInSession(branched, '关键词')[0]
+  assert.equal(hit.messageId, 'new')
+  assert.equal(hit.hidden, true)
+  const selected = selectPathToMessage(branched, hit.messageId!)
+  assert.equal(selected.messages[0].selectedChildId, 'new')
+  assert.equal(branched.messages[0].selectedChildId, 'old')
 })
 
 test('searchAllSessions 按最近更新排序并遵守 limit', () => {
@@ -115,9 +149,9 @@ test('searchAllSessions 按最近更新排序并遵守 limit', () => {
 test('sortHits 不修改输入顺序之外的东西，且稳定按时间倒序', () => {
   const hits = sortHits(
     [
-      { sessionId: 'a', title: '', at: 1, snippet: null },
-      { sessionId: 'b', title: '', at: 3, snippet: null },
-      { sessionId: 'c', title: '', at: 2, snippet: null },
+      { sessionId: 'a', title: '', at: 1, messageId: null, snippet: null, count: 1, hidden: false, needsExpand: false, position: 0 },
+      { sessionId: 'b', title: '', at: 3, messageId: null, snippet: null, count: 1, hidden: false, needsExpand: false, position: 0 },
+      { sessionId: 'c', title: '', at: 2, messageId: null, snippet: null, count: 1, hidden: false, needsExpand: false, position: 0 },
     ],
     10
   )

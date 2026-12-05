@@ -6,6 +6,11 @@ apply plugin: 'com.android.application'
 // `cap sync` 不会重写本文件，只更新 capacitor.build.gradle 与 assets，故此处可长期保留。
 def appVersion = new groovy.json.JsonSlurper().parseText(file('../../package.json').text).version
 def (appMajor, appMinor, appPatch) = appVersion.tokenize('.').collect { it as int }
+// 覆盖安装必须沿用旧包证书。找不到备份时直接失败，不让 Gradle 默默新建另一把 debug key。
+def signingKey = file(System.getenv('DS_ECHO_KEYSTORE') ?: 'E:/DS-Echo-签名备份/DS-Echo-签名-20261116.keystore')
+if (!signingKey.isFile()) {
+    throw new GradleException("DS Echo signing keystore is missing: ${signingKey}")
+}
 
 android {
     namespace = "com.yang.adeepseek"
@@ -23,7 +28,18 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        debug {
+            storeFile signingKey
+            storePassword System.getenv('DS_ECHO_KEYSTORE_PASSWORD') ?: 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword System.getenv('DS_ECHO_KEY_PASSWORD') ?: 'android'
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
