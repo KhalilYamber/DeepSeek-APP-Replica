@@ -1405,6 +1405,7 @@
       "status": "inferred",
       "verification": [
         "`tools/gen-icons.py` 从源图去掉黑边并生成 5 档 legacy、5 档 foreground、11 张 splash；尺寸核对：ic_launcher 48/72/96/144/192、foreground 108/162/216/324/432、splash 沿用原 11 张尺寸",
+        "0.4.37 修复前景放大：先在 864px 母版上合成再向下缩放；432 前景从 51,279 字节变为 40,727 字节",
         "`values/ic_launcher_background.xml` 为 `#2F85FC`；`mipmap-anydpi-v26/ic_launcher.xml` 与 round 共用该背景与前景",
         "`pnpm build` / `cap sync android` / `gradlew assembleDebug` / `_probe/verify-apk.mjs` 全部通过；APK 内资源可解包核对"
       ],

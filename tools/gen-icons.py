@@ -27,6 +27,7 @@ RES = ROOT / "android/app/src/main/res"
 BLUE = (47, 133, 252)
 ICON_DP = 48
 FOREGROUND_DP = 108
+FOREGROUND_MASTER = FOREGROUND_DP * 8
 CORNER_RATIO = 0.16
 
 DENSITIES = {"mdpi": 1.0, "hdpi": 1.5, "xhdpi": 2.0, "xxhdpi": 3.0, "xxxhdpi": 4.0}
@@ -93,7 +94,7 @@ def extract_subject(tile: Image.Image) -> Image.Image:
     alpha = np.clip((lightness - 40.0) / 150.0, 0.0, 1.0)
     alpha[blue_background] = 0.0
     soft = Image.fromarray((alpha * 255).astype(np.uint8), "L").filter(
-        ImageFilter.GaussianBlur(0.6)
+        ImageFilter.GaussianBlur(0.35)
     )
     rgba = tile.convert("RGBA")
     rgba.putalpha(soft)
@@ -116,12 +117,15 @@ def main() -> None:
     side = tile.size[0]
 
     subject = extract_subject(tile)
-    foreground = Image.new("RGBA", (FOREGROUND_DP, FOREGROUND_DP), (0, 0, 0, 0))
-    subject_small = fit(subject, round(FOREGROUND_DP * 0.88))
-    foreground.paste(
-        subject_small,
-        ((FOREGROUND_DP - subject_small.size[0]) // 2, (FOREGROUND_DP - subject_small.size[1]) // 2),
-        subject_small,
+    # Render the foreground once at 8x the mdpi canvas, then downscale. Building
+    # it at 108 first and enlarging it to 432 blurs the whale by 4.5x.
+    master = FOREGROUND_MASTER
+    subject_master = fit(subject, round(master * 0.92))
+    foreground_master = Image.new("RGBA", (master, master), (0, 0, 0, 0))
+    foreground_master.paste(
+        subject_master,
+        ((master - subject_master.size[0]) // 2, (master - subject_master.size[1]) // 2),
+        subject_master,
     )
 
     round_tile = tile.copy()
@@ -136,7 +140,7 @@ def main() -> None:
             folder / "ic_launcher_round.png", optimize=True
         )
         fg_px = round(FOREGROUND_DP * scale)
-        foreground.resize((fg_px, fg_px), Image.LANCZOS).save(
+        foreground_master.resize((fg_px, fg_px), Image.LANCZOS).save(
             folder / "ic_launcher_foreground.png", optimize=True
         )
 
