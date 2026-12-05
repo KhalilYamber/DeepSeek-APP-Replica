@@ -1,3 +1,5 @@
+import type { SamplingSettings } from '../sampling.js'
+
 /** 推理档位：关闭以外的三档，与 output_config.effort 的取值一致 */
 export type EffortLevel = 'low' | 'high' | 'max'
 
@@ -24,6 +26,8 @@ export type ModelInfo = {
 export type SessionPrefs = {
   model?: string
   effort?: EffortMode
+  /** 会话级采样覆盖；字段缺省跟随全局默认，null 表示覆盖成服务端默认 */
+  sampling?: Partial<SamplingSettings>
 }
 
 /** 四档在界面上的固定顺序 */

@@ -1419,15 +1419,16 @@
       "id": "sampling-001",
       "priority": 2,
       "area": "settings",
-      "title": "采样参数：默认 / 温度 / Top P",
-      "user_visible_behavior": "设置页可选默认、温度或 Top P；只有 Pro + 关闭思考时生效，Flash 与思考开启时标明不生效。请求只带所选的一项，非法值不发送；续写沿用旧回复快照。",
+      "title": "采样参数：温度与 Top P 两项独立",
+      "user_visible_behavior": "设置页和会话模型弹层分别设置温度与 Top P，每项可选服务端默认、自定义或跟随默认；两项可同时设置。只有 Pro + 关闭思考时生效，Flash 与思考开启时标明不生效。请求只发自定义项，非法值不发送；发送时固定快照，续写沿用、重新生成取当前值。",
       "status": "inferred",
       "verification": [
-        "`test/sampling.test.ts` 12 条（边界 + 6 段固定种子属性，共 1800 组）：区间判定、非法值拒绝、归一化、最多一个字段、生效组合",
-        "`_probe/sampling.mjs` 6/6：flash 默认不带参数；pro 关思考 temperature=0 与 top_p=1；pro 开思考不带；坏存储归一后不带"
+        "`test/sampling.test.ts` 25 条：边界、逐项归一化、旧键三种 mode 迁移、逐项合并、两项/单项/空请求、生效组合、9 段固定种子属性",
+        "`_probe/sampling.mjs` 11/11：两项同时发、只发一项、都默认不发、坏存储只发合法项、旧键迁移、新旧键并存新键优先、Flash 模型闸",
+        "`_probe/model-picker.mjs` 52/52：会话级采样控件加入后模型/角色/扩展字段断言不回归"
       ],
       "evidence": ["2026-12-05 本机 Chrome 158 无头 / 390×844；/models 与 /messages 全用 CDP 桩"],
-      "notes": "真实服务端是否采用 temperature/top_p 未用付费请求验证；设备行为标 inferred。"
+      "notes": "真实服务端是否采用 temperature/top_p 未用付费请求验证；旧键 chat-demo:sampling 保留，新键 chat-demo:sampling-v2 优先；设备行为标 inferred。"
     },
     {
       "id": "compaction-001",

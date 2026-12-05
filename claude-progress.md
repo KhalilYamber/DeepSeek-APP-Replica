@@ -1171,5 +1171,14 @@ DSH、Codex、Claude Code 都可以用。agent 不会自动维护它，靠 AGENT
 - 验证：type / lint / test **363** / build / scan / init 全绿；采样探针 6/6；压缩 UI 探针详情与确认通过，摘要生成的按钮点击在无头环境未稳定通过，标 inferred。
 - APK：`release/DS-Echo-0.4.39-20261205-debug.apk`，**10,859,233 字节**，SHA-256 `8DDB4605E5CE405E7F2CB3735085494EE0D1A288B8BA7DC5DFC8477C112A4FC4`；`verify-apk` 退出 0：包名、versionCode 439、证书与旧包一致，180 个 dist 文件逐字节匹配。
 - 0.4.39 复审修复：压缩后下一轮尚未产生新 usage 时，圆环与详情显示「待下一轮更新」，不再用压缩前百分比冒充效果；`gen-icons.py` 增加 alpha 合成自检。
+
+### Session 054
+
+- 日期：2026-12-05；版本 0.4.40 / versionCode 440。采样从单 mode 改为温度、Top P 两项独立。
+- 数据：新键 `chat-demo:sampling-v2`；旧键只读迁移（`temperature` 只启用温度、`topP` 只启用 Top P、`default` 都不启用）；逐项合并 `undefined`=跟随、`null`=服务端默认。
+- 层级：全局默认在设置页；会话覆盖在模型弹层；发送时 `createReply` 固定快照（含空快照），续写沿用，重新生成取当前。
+- 验证：`test/sampling.test.ts` 25 条；`sampling` 探针 11/11；`model-picker` 52/52；全量 376 条；type / lint / build / scan / init 全绿。
+- APK：`release/DS-Echo-0.4.40-20261205-debug.apk`，**10,860,109 字节**，SHA-256 `C5F764BACD986956DEAF3C89E3C220D87002D8E5E8C152AD05933D1089E2D967`；`verify-apk` 退出 0：包名、versionCode 440、证书一致，180 个 dist 文件逐字节匹配。
+- 未验证：真实付费接口是否采用两项参数；真机控件滚动与点击。
 - 未验证：真实付费接口的采样生效与摘要质量、真机交互。
 

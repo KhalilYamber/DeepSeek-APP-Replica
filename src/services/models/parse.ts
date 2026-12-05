@@ -184,14 +184,17 @@ export const clampEffort = (mode: EffortMode, model: ModelInfo | undefined): Eff
   return fallback && levels.includes(fallback) ? fallback : levels[0]
 }
 
+import type { SamplingSettings } from '../sampling.js'
+
 /** 设置里的三层次默认值；sessionPrefs 只覆盖它显式写下的字段 */
 export type PrefSettings = {
   model: string
   effort: EffortMode
   effortByModel?: Record<string, EffortMode>
+  sampling: SamplingSettings
 }
 
-export type EffectivePrefs = { model: string; effort: EffortMode }
+export type EffectivePrefs = { model: string; effort: EffortMode; sampling?: SamplingSettings }
 
 /**
  * 会话实际使用的一套选择：会话覆盖 → 该模型记住的档位 → 全局默认 → 模型默认。

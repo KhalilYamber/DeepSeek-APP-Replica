@@ -13,6 +13,7 @@ import {
 } from '../../services/models/parse.js'
 import { useModels } from '../../services/models/store.js'
 import { EFFORT_MODES, type EffortMode, type ModelInfo } from '../../services/models/types.js'
+import { resolveSampling } from '../../services/sampling.js'
 import { setModelEffort, useSettings } from '../../services/settings.js'
 import { useAnchoredPosition, useDismiss } from '../base/anchored.js'
 import { IconCheckOutline16 } from '../base/icons.js'
@@ -39,6 +40,7 @@ export const ModelPicker = ({ sessionId }: { sessionId: string | null }) => {
   const models = useModels((state) => state.models)
   const defaultModel = useSettings((state) => state.model)
   const defaultEffort = useSettings((state) => state.effort)
+  const defaultSampling = useSettings((state) => state.sampling)
   const effortByModel = useSettings((state) => state.effortByModel)
   // prefs 对象在流式更新里保持同一引用，不会因为消息刷新而重渲染
   const prefs = useChatStore((state) =>
@@ -46,7 +48,11 @@ export const ModelPicker = ({ sessionId }: { sessionId: string | null }) => {
   )
   const wantedModel = prefs?.model ?? defaultModel
   const current = models.find((model) => model.id === wantedModel)
-  const effective = effectivePrefs(prefs, { model: defaultModel, effort: defaultEffort, effortByModel }, current)
+  const effective = effectivePrefs(
+    prefs,
+    { model: defaultModel, effort: defaultEffort, effortByModel, sampling: defaultSampling },
+    current
+  )
   // 「跟随默认」实际会落到哪一档：默认模型自己记住的档位优先于全局默认
   const followModel = models.find((model) => model.id === defaultModel)
   const followEffort = clampEffort(
@@ -55,6 +61,13 @@ export const ModelPicker = ({ sessionId }: { sessionId: string | null }) => {
   )
   const levels = pickEffortLevels(current)
   const overridden = Boolean(prefs?.model || prefs?.effort)
+  const sessionSampling = prefs?.sampling
+  const resolvedSampling = resolveSampling(sessionSampling, defaultSampling)
+  const samplingState = (value: number | null | undefined) =>
+    value === undefined ? 'follow' : value === null ? 'default' : 'custom'
+  const setSamplingField = (key: 'temperature' | 'topP', value: number | null | undefined) => {
+    setSessionPrefs(sessionId, { sampling: { ...sessionSampling, [key]: value } })
+  }
   const active = effortChipActive(effective.effort)
   const close = () => setOpen(false)
   // 输入区在屏幕底部，优先向上展开。高度上限交给 CSS，定位走按实际尺寸摆放 + 水平收口的分支
@@ -149,6 +162,58 @@ export const ModelPicker = ({ sessionId }: { sessionId: string | null }) => {
                   )
                 })}
               </div>
+              <p className={styles.title}>{t('samplingTitle')}</p>
+              {(
+                [
+                  ['temperature', 'samplingTemperature', 0, 2],
+                  ['topP', 'samplingTopP', 0.05, 1],
+                ] as const
+              ).map(([key, label, min, max]) => {
+                const state = samplingState(sessionSampling?.[key])
+                const resolved = resolvedSampling[key]
+                return (
+                  <div key={key} className={styles.samplingRow}>
+                    <span className={styles.samplingLabel}>{t(label)}</span>
+                    <select
+                      className={styles.samplingSelect}
+                      value={state}
+                      aria-label={t(label)}
+                      onChange={(event) => {
+                        const next = event.target.value as 'follow' | 'default' | 'custom'
+                        if (next === 'follow') {
+                          setSamplingField(key, undefined)
+                        } else if (next === 'default') {
+                          setSamplingField(key, null)
+                        } else {
+                          setSamplingField(key, resolved ?? (key === 'temperature' ? 1 : 1))
+                        }
+                      }}
+                    >
+                      <option value="follow">{t('samplingFollowDefault')}</option>
+                      <option value="default">{t('samplingServerDefault')}</option>
+                      <option value="custom">{t('samplingCustom')}</option>
+                    </select>
+                    {state === 'custom' ? (
+                      <>
+                        <input
+                          className={styles.samplingRange}
+                          type="range"
+                          min={min}
+                          max={max}
+                          step={0.05}
+                          value={resolved ?? min}
+                          onChange={(event) =>
+                            setSamplingField(key, Number(event.target.value))
+                          }
+                        />
+                        <span className={styles.samplingValue}>
+                          {(resolved ?? min).toFixed(2)}
+                        </span>
+                      </>
+                    ) : null}
+                  </div>
+                )
+              })}
               <button
                 type="button"
                 className={styles.reset}

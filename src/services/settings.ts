@@ -4,7 +4,12 @@ import type { ChatModel } from './api/types.js'
 import { normalizeLocation, type UserLocation } from './location.js'
 import { isEffortMode, migrateEffort } from './models/parse.js'
 import { DEFAULT_MODEL, type EffortMode } from './models/types.js'
-import { DEFAULT_SAMPLING, normalizeSampling, type SamplingSettings } from './sampling.js'
+import {
+  DEFAULT_SAMPLING,
+  migrateLegacySampling,
+  normalizeSampling,
+  type SamplingSettings,
+} from './sampling.js'
 
 export type Locale = 'zh-CN' | 'en-US'
 
@@ -55,6 +60,7 @@ const KEYS = {
   siderCollapsed: 'chat-demo:sider-collapsed',
   thinkingEnd: 'chat-demo:thinking-end',
   sampling: 'chat-demo:sampling',
+  samplingV2: 'chat-demo:sampling-v2',
 } as const
 
 const read = (key: string) => {
@@ -144,12 +150,23 @@ const initialEffortByModel = (): Record<string, EffortMode> => {
   }
 }
 
-/** 采样参数：坏值逐字段回默认，并把归一后的值写回，避免坏存储每次启动都被读一遍 */
+/**
+ * 采样参数：新键优先；没有新键时从旧键迁移。
+ * 旧键只有单一 mode，迁移时只启用它当时指向的那一项；旧键原值保留不删。
+ */
 const initialSampling = (): SamplingSettings => {
   try {
-    const normalized = normalizeSampling(JSON.parse(read(KEYS.sampling) ?? 'null'))
-    write(KEYS.sampling, JSON.stringify(normalized))
-    return normalized
+    const current = read(KEYS.samplingV2)
+    if (current !== null) {
+      const normalized = normalizeSampling(JSON.parse(current))
+      write(KEYS.samplingV2, JSON.stringify(normalized))
+      return normalized
+    }
+    const legacy = read(KEYS.sampling)
+    const migrated =
+      legacy === null ? { ...DEFAULT_SAMPLING } : migrateLegacySampling(JSON.parse(legacy))
+    write(KEYS.samplingV2, JSON.stringify(migrated))
+    return migrated
   } catch {
     return { ...DEFAULT_SAMPLING }
   }
@@ -236,6 +253,6 @@ export const setSiderCollapsed = (siderCollapsed: boolean) => {
 }
 
 export const setSampling = (sampling: SamplingSettings) => {
-  write(KEYS.sampling, JSON.stringify(sampling))
+  write(KEYS.samplingV2, JSON.stringify(sampling))
   useSettings.setState({ sampling })
 }

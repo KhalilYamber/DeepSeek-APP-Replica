@@ -66,7 +66,7 @@ import { Select, type SelectOption } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
 import { ApiKeyConfirm, ApiKeyField, useApiKeyEditor } from './ApiKeyField.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
-import { DEFAULT_SAMPLING, samplingApplies, type SamplingMode } from '../../services/sampling.js'
+import { DEFAULT_SAMPLING, samplingApplies, samplingBothCustom } from '../../services/sampling.js'
 import styles from './Settings.module.css'
 
 /**
@@ -761,13 +761,16 @@ const ModelsSetting = () => {
   )
 }
 
-/** 采样参数：默认 / 温度 / Top P 三选一；只发送用户选中的那一项 */
-const SAMPLING_MODES: Array<{ value: SamplingMode; label: TranslationKey }> = [
-  { value: 'default', label: 'samplingDefault' },
-  { value: 'temperature', label: 'samplingTemperature' },
-  { value: 'topP', label: 'samplingTopP' },
-]
+/** 单项的开关档：null 走服务端默认，数字走自定义 */
+type SamplingToggle = 'default' | 'custom'
 
+/** 从「服务端默认」切到「自定义」时的落点，取该项的中性值：只换档位，不换行为 */
+const TEMPERATURE_ON_CUSTOM = 1
+const TOP_P_ON_CUSTOM = 1
+
+const toggleOf = (value: number | null): SamplingToggle => (value === null ? 'default' : 'custom')
+
+/** 采样参数：温度与 Top P 各自独立，可一项自定义、另一项跟随服务端默认 */
 const SamplingSetting = () => {
   const t = useTranslate()
   const sampling = useSettings((state) => state.sampling)
@@ -777,10 +780,12 @@ const SamplingSetting = () => {
   const activeModel = models.find((item) => item.id === modelId)
   const shownEffort = activeModel ? clampEffort(effort, activeModel) : effort
   const applies = samplingApplies(modelId, shownEffort !== 'off', supportsExtendedMode(modelId))
-  const options: SelectOption<SamplingMode>[] = SAMPLING_MODES.map((item) => ({
-    value: item.value,
-    label: t(item.label),
-  }))
+  const temperature = sampling.temperature
+  const topP = sampling.topP
+  const toggleOptions: SelectOption<SamplingToggle>[] = [
+    { value: 'default', label: t('samplingServerDefault') },
+    { value: 'custom', label: t('samplingCustom') },
+  ]
 
   return (
     <>
@@ -788,52 +793,76 @@ const SamplingSetting = () => {
         label={t('samplingTitle')}
         description={applies ? t('samplingApplies') : t('samplingNotApplies')}
         status={null}
+        action={null}
+      />
+      <SettingCell
+        label={t('samplingTemperature')}
+        status={null}
         action={
           <Select
-            ariaLabel={t('samplingTitle')}
+            ariaLabel={t('samplingTemperature')}
             className={styles.modelSelect}
-            value={sampling.mode}
-            options={options}
-            onChange={(mode) => setSampling({ ...sampling, mode })}
+            value={toggleOf(temperature)}
+            options={toggleOptions}
+            onChange={(next) =>
+              setSampling({
+                ...sampling,
+                temperature: next === 'custom' ? TEMPERATURE_ON_CUSTOM : null,
+              })
+            }
           />
         }
       />
-      {sampling.mode === 'temperature' ? (
+      {temperature !== null ? (
         <label className={styles.backgroundDimRow}>
-          <span>{t('samplingTemperature')}</span>
           <input
             type="range"
             min={0}
             max={2}
             step={0.05}
-            value={sampling.temperature}
+            value={temperature}
             onChange={(event) =>
               setSampling({ ...sampling, temperature: Number(event.target.value) })
             }
           />
-          <span className={styles.rangeValue}>{sampling.temperature.toFixed(2)}</span>
+          <span className={styles.rangeValue}>{temperature.toFixed(2)}</span>
         </label>
       ) : null}
-      {sampling.mode === 'topP' ? (
+      <SettingCell
+        label={t('samplingTopP')}
+        status={null}
+        action={
+          <Select
+            ariaLabel={t('samplingTopP')}
+            className={styles.modelSelect}
+            value={toggleOf(topP)}
+            options={toggleOptions}
+            onChange={(next) =>
+              setSampling({ ...sampling, topP: next === 'custom' ? TOP_P_ON_CUSTOM : null })
+            }
+          />
+        }
+      />
+      {topP !== null ? (
         <label className={styles.backgroundDimRow}>
-          <span>{t('samplingTopP')}</span>
           <input
             type="range"
             min={0.05}
             max={1}
             step={0.05}
-            value={sampling.topP}
+            value={topP}
             onChange={(event) => setSampling({ ...sampling, topP: Number(event.target.value) })}
           />
-          <span className={styles.rangeValue}>{sampling.topP.toFixed(2)}</span>
+          <span className={styles.rangeValue}>{topP.toFixed(2)}</span>
         </label>
       ) : null}
+      {samplingBothCustom(sampling) ? (
+        <div className={styles.cell}>
+          <div className={styles.description}>{t('samplingBothHint')}</div>
+        </div>
+      ) : null}
       <div className={styles.cell}>
-        <Button
-          variant="outlined"
-          size="m"
-          onClick={() => setSampling({ ...DEFAULT_SAMPLING })}
-        >
+        <Button variant="outlined" size="m" onClick={() => setSampling({ ...DEFAULT_SAMPLING })}>
           {t('samplingReset')}
         </Button>
       </div>

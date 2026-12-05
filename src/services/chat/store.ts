@@ -23,7 +23,12 @@ import {
 } from '../models/parse.js'
 import { findModel } from '../models/store.js'
 import type { EffortLevel, EffortMode, SessionPrefs } from '../models/types.js'
-import { samplingApplies, samplingRequestFields } from '../sampling.js'
+import {
+  DEFAULT_SAMPLING,
+  resolveSampling,
+  samplingApplies,
+  samplingRequestFields,
+} from '../sampling.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import {
   applyCompaction,
@@ -74,7 +79,11 @@ export const sessionPrefsFor = (sessionId: string | null): EffectivePrefs => {
   const prefs = session ? session.prefs : get().draftPrefs
   const settings = useSettings.getState()
   const wanted = prefs?.model?.trim() || settings.model
-  return effectivePrefs(prefs, settings, findModel(wanted))
+  const base = effectivePrefs(prefs, settings, findModel(wanted))
+  return {
+    ...base,
+    sampling: resolveSampling(prefs?.sampling, settings.sampling),
+  }
 }
 
 /**
@@ -325,6 +334,14 @@ export const bindChatPersistence = () => {
 /** 按会话的生效选择创建回复：开关对应 thinking + effort，智能搜索控制 deepseek_web_search。 */
 const createReply = (prefs: EffectivePrefs): AssistantMessage => {
   const { search } = useSettings.getState()
+  // 发送时就把本轮采样固定下来，包括「两项都不发」的空快照；附件准备期间改设置不影响本轮。
+  const sampling = samplingApplies(
+    prefs.model,
+    prefs.effort !== 'off',
+    supportsExtendedMode(prefs.model)
+  )
+    ? samplingRequestFields(prefs.sampling ?? DEFAULT_SAMPLING)
+    : {}
   return {
     id: createId(),
     role: 'assistant',
@@ -332,6 +349,7 @@ const createReply = (prefs: EffectivePrefs): AssistantMessage => {
     model: prefs.model,
     thinking: prefs.effort !== 'off',
     ...(prefs.effort === 'off' ? {} : { effort: prefs.effort }),
+    sampling,
     search,
     prefix: true,
     status: 'pending',
@@ -1390,23 +1408,9 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           : createLatestReminder(useSettings.getState())
         // 二次兜底：历史残留的档位绝不原样发给不支持的模型
         const effort = requestEffort(initial.effort, model)
-        const settings = useSettings.getState()
-        const samplingApplied = samplingApplies(
-          model,
-          effort !== 'off',
-          supportsExtendedMode(model)
-        )
-        const currentSampling = samplingApplied
-          ? samplingRequestFields(
-              settings.sampling.mode,
-              settings.sampling.temperature,
-              settings.sampling.topP
-            )
-          : {}
-        // 续写沿用旧回复的采样快照；重新生成与普通发送采用当前设置。
-        const sampling = initial.sampling ?? currentSampling
-        const samplingPatch = Object.keys(sampling).length > 0 ? { sampling } : {}
-        reply = { ...initial, latestReminder, effort: effort === 'off' ? undefined : effort, ...samplingPatch }
+        // 采样在创建回复时已固定；续写沿用旧快照，空快照也保留。
+        const sampling = initial.sampling ?? {}
+        reply = { ...initial, latestReminder, effort: effort === 'off' ? undefined : effort, sampling }
         updateReply(sessionId, reply)
         persist(sessionId)
         const session = getSession(sessionId)
