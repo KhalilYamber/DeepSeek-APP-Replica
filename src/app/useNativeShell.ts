@@ -5,6 +5,7 @@ import { closeSearchPanel, useSearchPanel } from '../components/search/searchPan
 import { closeSettings, useSettingsDialog } from '../components/settings/settingsDialogState.js'
 import { closeSettingsHelp, useSettingsHelp } from '../components/settings/settingsHelpState.js'
 import { closeImage, useImageViewer } from '../components/messages/imageViewerState.js'
+import { closeContextPanel, useContextPanel } from '../components/session/contextPanelState.js'
 import { closeMobileSider, useMobileSider } from '../components/sider/mobileSiderState.js'
 import { newChat, useChatStore } from '../services/chat/store.js'
 import { useTheme } from './theme.js'
@@ -43,6 +44,11 @@ const handleBack = () => {
   // 看图是全屏浮层，它是「最上层」，返回键先关它
   if (useImageViewer.getState().image !== null) {
     closeImage()
+    return
+  }
+  // 上下文面板是独立弹窗；只关面板，不能顺手把当前会话切成新对话
+  if (useContextPanel.getState().sessionId !== null) {
+    closeContextPanel()
     return
   }
   // 帮助弹窗叠在设置之上，返回键先关它，不能把设置一起关掉

@@ -121,6 +121,11 @@ test('检查点只对包含锚点的分支生效', () => {
   assert.equal(compactionOnPath(path, undefined), false)
 })
 
+test('空锚点不匹配空消息 id', () => {
+  assert.equal(compactionOnPath([reply('')], checkpoint('')), false)
+  assert.equal(compactionOnPath([], checkpoint('')), false)
+})
+
 test('应用与撤销只改检查点，不改原始消息', () => {
   const session = {
     id: 's',

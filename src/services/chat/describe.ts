@@ -1,6 +1,6 @@
 import { isTranslationKey, translate } from '../../i18n/index.js'
 import { classifyStatus } from '../api/errors.js'
-import { isContextLimitError, isTruncatedRequestBody, parseContextLimitError } from './contextError.js'
+import { isContextLimitError, isTruncatedRequestBody } from './contextError.js'
 import type { AssistantMessage } from './types.js'
 
 export type Notice = {
@@ -8,7 +8,7 @@ export type Notice = {
   /** 模板答复使用正文样式；其余统一为红色错误提示。 */
   presentation?: 'response'
   /** 需要用户处理的问题附带的操作 */
-  action?: 'apiKey' | 'topUp' | 'newChat'
+  action?: 'apiKey' | 'topUp' | 'newChat' | 'compact'
 }
 
 const getTemplateText = (reply: AssistantMessage) =>
@@ -35,20 +35,8 @@ export const describeReply = (reply: AssistantMessage): Notice | null => {
       return { text: localized ? message : translate('commonNetworkErrorToast') }
     }
     if (status === 400) {
-      const context = parseContextLimitError(message)
-      if (context) {
-        return {
-          text: translate('replyContextFull', {
-            history: context.history.toLocaleString('en-US'),
-            reserved: context.reserved.toLocaleString('en-US'),
-            limit: context.limit.toLocaleString('en-US'),
-            excess: context.excess.toLocaleString('en-US'),
-          }),
-          action: 'newChat',
-        }
-      }
       if (isContextLimitError(message)) {
-        return { text: translate('replyContextFullUnknown'), action: 'newChat' }
+        return { text: translate('replyContextTooLong'), action: 'compact' }
       }
       if (isTruncatedRequestBody(message)) {
         return { text: translate('replyRequestIncomplete') }

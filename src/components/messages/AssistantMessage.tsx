@@ -23,6 +23,7 @@ import { ReadAloudButton } from './ReadAloudButton.js'
 import { CopyButton } from './CopyButton.js'
 import { ReplyArea } from './ReplyArea.js'
 import { useReplyView } from './useReplyView.js'
+import { useContextPanel } from '../session/contextPanelState.js'
 import {
   BranchSwitcher,
   type MessageVersions,
@@ -52,6 +53,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   const t = useTranslate()
   const view = useReplyView(message, streaming)
   const panelEntry = useSearchPanel((state) => state.entry)
+  const openContextPanel = useContextPanel((state) => state.open)
   const notice = streaming ? null : describeReply(message)
   // 安全拒绝：已下发的思考与正文按协议丢弃，只显示模板答复。
   const refused = message.stopReason === 'refusal'
@@ -193,6 +195,18 @@ export const AssistantMessage = memo(function AssistantMessage({
                   {' '}
                   <button type="button" className={styles.noticeAction} onClick={() => newChat()}>
                     {t('newChat')}
+                  </button>
+                </>
+              ) : null}
+              {notice.action === 'compact' ? (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    className={styles.noticeAction}
+                    onClick={() => openContextPanel(sessionId)}
+                  >
+                    {t('compactOldMessages')}
                   </button>
                 </>
               ) : null}

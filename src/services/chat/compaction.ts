@@ -51,7 +51,10 @@ export const compactionOnPath = (
   path: readonly Message[],
   compaction: Compaction | undefined
 ): compaction is Compaction =>
-  Boolean(compaction && path.some((message) => message.id === compaction.anchorMessageId))
+  Boolean(
+    compaction?.anchorMessageId &&
+      path.some((message) => message.id === compaction.anchorMessageId)
+  )
 
 /** 把轮次转成摘要请求的纯文本消息；附件只留占位，不把 blob 带进去 */
 export type SummaryMessage = { role: 'user' | 'assistant'; content: string }

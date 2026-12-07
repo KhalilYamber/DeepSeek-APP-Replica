@@ -41,6 +41,15 @@ export type UserMessage = MessageBranch & {
   createdAt: number
 }
 
+/**
+ * 一次请求实际使用的模型与压缩检查点。
+ * compactionId 为 null 表示这次请求确认没有使用压缩；没有来源字段则表示旧存档来源未知。
+ */
+export type RequestSource = {
+  model: string
+  compactionId: string | null
+}
+
 /** 思考块：thinking_delta 累积，签名随 signature_delta 到达；历史轮次的思考服务端会丢弃，不回传 */
 export type ThinkingPart = {
   type: 'thinking'
@@ -97,6 +106,8 @@ export type AssistantMessage = MessageBranch & {
   stopDetails?: StopDetails
   /** 最近一次请求的用量，续写后更新 */
   usage?: MessageUsage
+  /** 这条用量所属请求实际用的模型与检查点；旧存档缺省表示来源未知 */
+  usageSource?: RequestSource
   error?: {
     /** upload：发送前补传附件失败，请求没有发出 */
     kind: ApiErrorKind | 'upload'
@@ -106,6 +117,8 @@ export type AssistantMessage = MessageBranch & {
     /** 仅 upload：重新上传是否可能成功（网络、限流、服务端繁忙）；过大、格式不支持为 false */
     retryable?: boolean
   }
+  /** 这条报错所属请求实际用的模型与检查点；旧存档缺省表示来源未知 */
+  errorSource?: RequestSource
 }
 
 export type Message = UserMessage | AssistantMessage
@@ -122,6 +135,9 @@ export type Compaction = {
   /** 生成摘要所用的模型 id */
   model: string
 }
+
+/** 判断读数归属所需的检查点字段；旧数据可以只有创建时间。 */
+export type CompactionRef = Pick<Compaction, 'createdAt'> & Partial<Pick<Compaction, 'id'>>
 
 export type Session = {
   id: string

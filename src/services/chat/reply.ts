@@ -13,6 +13,7 @@ import type {
   Message,
   ReplyBlock,
   ReplyStatus,
+  RequestSource,
   UserMessage,
 } from './types.js'
 
@@ -100,10 +101,18 @@ export const applyEvent = (
   blockIndexes: Map<number, number>
 ): AssistantMessage => {
   const next: AssistantMessage =
-    reply.status === 'streaming' ? reply : { ...reply, status: 'streaming' }
+    reply.status === 'streaming'
+      ? reply
+      : {
+          ...reply,
+          status: 'streaming',
+          // 新流的第一个事件与上一请求隔离：旧用量不能回填本次请求的真实 0 缓存。
+          usage: undefined,
+          usageSource: undefined,
+        }
   switch (event.type) {
     case 'message_start':
-      return { ...next, usage: mergeUsage(next.usage, event.message.usage) }
+      return { ...next, usage: event.message.usage, usageSource: undefined }
     case 'content_block_start': {
       blockIndexes.delete(event.index)
       const block = toReplyBlock(event.content_block, now)
@@ -182,6 +191,26 @@ export const settleReply = (
       : [block]
   }),
 })
+
+/**
+ * 流结束后的用量归属：只有本轮确实收到新的输入计数，才把读数记到本次请求的来源上。
+ * 没收到时不能拿旧读数给本次请求背书：失败或取消保留上一请求原配对的可靠读数，
+ * 成功则按未知处理，避免只有输出或空的用量被当成可靠读数。
+ */
+export const settleStreamUsage = (
+  reply: AssistantMessage,
+  prior: Pick<AssistantMessage, 'usage' | 'usageSource'>,
+  newInput: boolean,
+  source: RequestSource | undefined
+): AssistantMessage => {
+  if (newInput) {
+    return { ...reply, usageSource: source }
+  }
+  if (reply.status === 'error' || reply.status === 'stopped') {
+    return { ...reply, usage: prior.usage, usageSource: prior.usageSource }
+  }
+  return { ...reply, usage: undefined, usageSource: undefined }
+}
 
 /** 回复里所有文本块拼起来，用于复制与判断是否有回答 */
 export const getReplyText = (reply: AssistantMessage) =>

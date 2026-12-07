@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { createId } from '../../utils/id.js'
 import { ApiError, streamMessage } from '../api/client.js'
-import type { MessageParam } from '../api/types.js'
+import type { MessageParam, MessageStreamEvent } from '../api/types.js'
 import {
   extractFileIds,
   getFileErrorCode,
@@ -57,6 +57,7 @@ import {
   getContextRounds,
   getReplyText,
   settleReply,
+  settleStreamUsage,
   toRequestMessages,
 } from './reply.js'
 import {
@@ -65,6 +66,7 @@ import {
   type FileAttachment,
   type Group,
   type Message,
+  type RequestSource,
   type Session,
   type SessionSummary,
   type UserMessage,
@@ -1374,9 +1376,30 @@ const waitForRetry = (attempt: number, signal: AbortSignal) =>
   })
 
 /**
+ * 这个事件是否带来本轮新的输入计数：message_start / message_delta 的 0 值占位
+ * 不能给上一轮的旧用量换来源，只有确实带输入的事件才算这轮写回。
+ */
+const bringsNewUsage = (event: MessageStreamEvent): boolean => {
+  const usage =
+    event.type === 'message_start'
+      ? event.message.usage
+      : event.type === 'message_delta'
+        ? event.usage
+        : undefined
+  return Boolean(
+    usage &&
+      (usage.input_tokens > 0 ||
+        usage.cache_creation_input_tokens > 0 ||
+        usage.cache_read_input_tokens > 0)
+  )
+}
+
+/**
  * 请求并消费流：先补齐附件的 serverId，再发请求；流式增量按动画帧刷新内存，完成、失败或停止后落盘。
  * 补传失败时回复记为 upload 错误，可重试。
  * 服务端判定 file_id 失效时重新补传后重发，退避重试且次数有上限，超过则按原始报错收尾。
+ * 实际组装请求时的模型与检查点在本轮拿到用量/报错后写进回复自身，
+ * 作为读数归属的可选元数据随会话保存；请求发出前不改旧读数。
  */
 const streamReply = async (sessionId: string, initial: AssistantMessage, request: Request) => {
   const controller = new AbortController()
@@ -1386,6 +1409,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
   }
   set((state) => ({ streaming: { ...state.streaming, [sessionId]: controller } }))
   let reply = initial
+  /** 本轮开始前的可靠读数；本轮没收到有效新输入时保留原配对或按未知处理 */
+  const priorUsage = { usage: initial.usage, usageSource: initial.usageSource }
   let frame = 0
   const flush = () => {
     cancelAnimationFrame(frame)
@@ -1395,10 +1420,16 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
   streamFlushes.set(sessionId, flush)
 
   try {
+    /** 本轮事件里有没有写回新的用量；每次自动重试重新判断 */
+    let usageUpdated = false
+    /** 本轮实际组装请求时用的模型与检查点；请求发出前保持 undefined */
+    let requestSource: RequestSource | undefined
     for (let attempt = 0; ; attempt += 1) {
       /** 附件补齐前出错属于上传失败，请求还没有发出 */
       let preparing = true
       let receivedContent = false
+      usageUpdated = false
+      requestSource = undefined
       try {
         const prepared = await prepareFiles(sessionId, request, controller.signal)
         preparing = false
@@ -1419,6 +1450,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             ? session.compaction
             : undefined
         const compactThrough = checkpoint?.anchorMessageId
+        requestSource = { model, compactionId: checkpoint?.id ?? null }
         const system = checkpoint ? `${SYSTEM_PROMPT}\n\n${compactionBlock(checkpoint)}` : SYSTEM_PROMPT
         const messages = toRequestMessages(
           prepared.history,
@@ -1458,6 +1490,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             titleRequests.delete(controller)
           }
           reply = applyEvent(reply, event, Date.now(), blockIndexes)
+          usageUpdated ||= bringsNewUsage(event)
           if (document.visibilityState === 'hidden') {
             flush()
           } else {
@@ -1496,7 +1529,9 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         if (error instanceof ApiError && error.kind === 'interrupted' && reply.stopReason) {
           // 已收到 message_delta 的结束原因，只是缺了结尾的 message_stop
           reply = settleReply(reply, 'done', Date.now())
-        } else if (error instanceof ApiError) {
+          break
+        }
+        if (error instanceof ApiError) {
           // 附件被服务端拒绝解析时换成中文提示，不展示 messages.560.content.47: ... 这类原文；
           // 其余错误仍沿用 localMessage 或原文，行为不变
           const attachmentFailure =
@@ -1515,9 +1550,14 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             message: error instanceof Error ? error.message : String(error),
           })
         }
+        // 请求确实发出后才记录报错来源；上传失败没有发出请求，不认领上下文读数。
+        if (requestSource) {
+          reply = { ...reply, errorSource: requestSource }
+        }
         break
       }
     }
+    reply = settleStreamUsage(reply, priorUsage, usageUpdated, requestSource)
   } finally {
     titleRequests.delete(controller)
     streamFlushes.delete(sessionId)
